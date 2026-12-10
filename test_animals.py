@@ -1,11 +1,27 @@
+import hashlib
 import unittest
 
+import gif
 from canvas import CENTER, SIDE
 from characters import CAST, COPIED, NEW_STYLE
 from looks import problems
 from palette import BLUE, BROWN, ORANGE, OUTLINE, PINK, SLATE, WHITE, YELLOW
 
 FLYERS = ("bird", "butterfly")
+COPIED_GIFS = {
+    "bunny": (
+        "3311ca5edf29d7ae6143fd148212b84b706c239ad7f2adaeb303a056b874e9df",
+        "8e575c66724708995fb5fa52c8a0fee7ecdc1acea347f7401162f6f59ccea89c",
+    ),
+    "bird": (
+        "22489d146a954eb065393fd962afe48b2a0e55cf5883ae44ab8f544742c054d2",
+        "22489d146a954eb065393fd962afe48b2a0e55cf5883ae44ab8f544742c054d2",
+    ),
+    "butterfly": (
+        "1ee44e3f3824c60797e1064045c7a355673cbfcdc852c708be394a365137e171",
+        "1ee44e3f3824c60797e1064045c7a355673cbfcdc852c708be394a365137e171",
+    ),
+}
 
 
 def opaque(frame):
@@ -45,6 +61,16 @@ class CastTest(unittest.TestCase):
             ],
         )
         self.assertEqual([CAST[name].flies for name in CAST], [False] * 11 + [True, True, True])
+
+
+class CopiedTest(unittest.TestCase):
+    # Equivalence Class: the three copied animals — the GIF bytes they were copied with, whatever becomes of the palette
+    def test_copied_animals_keep_their_bytes(self):
+        self.assertEqual(tuple(COPIED_GIFS), COPIED)
+        for name, (walk, idle) in COPIED_GIFS.items():
+            with self.subTest(name=name):
+                self.assertEqual(hashlib.sha256(gif.encode(CAST[name].walk)).hexdigest(), walk)
+                self.assertEqual(hashlib.sha256(gif.encode(CAST[name].idle)).hexdigest(), idle)
 
 
 class FlyerTest(unittest.TestCase):
