@@ -162,14 +162,15 @@ class HopTest(unittest.TestCase):
         self.assertEqual(len(found), 1)
         self.assertIn("in the air", found[0])
 
-    # Equivalence Class: a hop with the same frame twice, or with three frames — one problem about the hop
+    # Equivalence Class: a hop with the same frame twice, or with three frames — one problem that counts the different frames
     def test_a_hop_with_a_repeated_frame_is_a_problem(self):
         first, second, third, fourth = GOOD_HOPPER.walk
         for walk in ((first, second, third, first), (first, second, third)):
             with self.subTest(frames=len(walk)):
-                found = problems(replace(GOOD_HOPPER, walk=walk), hops=True)
-                self.assertEqual(len(found), 1)
-                self.assertIn("hop", found[0])
+                self.assertEqual(
+                    problems(replace(GOOD_HOPPER, walk=walk), hops=True),
+                    [f"a hop has 4 frames that all differ, this walk has 3 different frames out of {len(walk)}"],
+                )
 
     # Equivalence Class: a hop whose second frame is off the ground — one problem that names row 30
     def test_a_hop_that_leaves_the_ground_early_is_a_problem(self):
@@ -177,6 +178,10 @@ class HopTest(unittest.TestCase):
         found = problems(replace(GOOD_HOPPER, walk=(first, raised(second), third, fourth)), hops=True)
         self.assertEqual(len(found), 1)
         self.assertIn("row 30", found[0])
+
+    # Equivalence Class: a flyer checked as a hopper — one problem, because the hop rules do not apply to a flyer
+    def test_a_flyer_checked_as_a_hopper_is_a_problem(self):
+        self.assertEqual(problems(GOOD_FLYER, hops=True), ["a flyer does not hop"])
 
 
 class MeasureTest(unittest.TestCase):

@@ -48,6 +48,8 @@ def problems(character: Character, hops: bool = False) -> list[str]:
     colors = {pixel for _, _, frame in frames for row in frame for pixel in row if pixel is not None}
     found = []
     if character.flies:
+        if hops:
+            found.append("a flyer does not hop")
         if len(walk) != FLY_FRAMES:
             found.append(f"walk has {len(walk)} frames, a flyer has {FLY_FRAMES}")
         elif walk[0] == walk[1]:
@@ -55,7 +57,8 @@ def problems(character: Character, hops: bool = False) -> list[str]:
     elif hops:
         if len(walk) != WALK_FRAMES or len(set(walk)) != WALK_FRAMES:
             found.append(
-                f"a hop has {WALK_FRAMES} frames that all differ, this walk has {len(set(walk))} in {len(walk)}"
+                f"a hop has {WALK_FRAMES} frames that all differ, "
+                f"this walk has {len(set(walk))} different frames out of {len(walk)}"
             )
     elif len(walk) != WALK_FRAMES:
         found.append(f"walk has {len(walk)} frames, a walker has {WALK_FRAMES}")
