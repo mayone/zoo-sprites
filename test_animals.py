@@ -40,11 +40,11 @@ class CastTest(unittest.TestCase):
         self.assertEqual(
             list(CAST),
             [
-                "lion", "zebra", "giraffe", "elephant", "penguin", "polar_bear", "seal", "bear", "panda",
-                "bunny", "bird", "butterfly",
+                "lion", "zebra", "giraffe", "elephant", "penguin", "polar_bear", "seal", "bear", "panda", "fox",
+                "bunny", "owl", "bird", "butterfly",
             ],
         )
-        self.assertEqual([CAST[name].flies for name in CAST], [False] * 10 + [True, True])
+        self.assertEqual([CAST[name].flies for name in CAST], [False] * 11 + [True, True, True])
 
 
 class FlyerTest(unittest.TestCase):
