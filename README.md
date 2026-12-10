@@ -12,6 +12,7 @@ Pixel sprites of zoo animals for the background of a terminal: each animal walks
 | `zebra` | zebra | walks | flicks its tail |
 | `giraffe` | giraffe | walks | chews |
 | `elephant` | elephant | walks | flaps its ears |
+| `hippo` | hippo | walks | yawns |
 | `penguin` | penguin | waddles | flaps its flippers |
 | `polar_bear` | polar bear | walks | waves |
 | `seal` | seal | arches and stretches on its belly | claps its flippers |
@@ -19,6 +20,8 @@ Pixel sprites of zoo animals for the background of a terminal: each animal walks
 | `panda` | panda | walks | waves |
 | `fox` | fox | walks | lifts its tail |
 | `bunny` | rabbit | hops | sniffs and blinks |
+| `crocodile` | crocodile | walks low to the ground | opens its jaws |
+| `capybara` | capybara | walks | balances an orange on its head |
 | `owl` | owl | flies | hovers and blinks |
 | `bird` | small bird | flies | flaps |
 | `butterfly` | butterfly | flies | flaps |

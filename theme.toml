@@ -13,7 +13,7 @@ speed = 24
 segment = 24
 
 [savanna]
-walk = ["lion", "zebra", "giraffe", "elephant"]
+walk = ["lion", "zebra", "giraffe", "elephant", "hippo"]
 fly = ["bird"]
 
 [polar]
@@ -23,3 +23,7 @@ fly = ["bird"]
 [forest]
 walk = ["bear", "fox", "bunny", "panda"]
 fly = ["butterfly", "owl"]
+
+[jungle]
+walk = ["crocodile", "capybara"]
+fly = ["butterfly"]
