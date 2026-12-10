@@ -12,6 +12,10 @@ contrast = 3
 speed = 24
 segment = 24
 
+[savanna]
+walk = ["lion", "zebra", "giraffe", "elephant"]
+fly = ["bird"]
+
 [forest]
 walk = ["bunny"]
 fly = ["butterfly"]

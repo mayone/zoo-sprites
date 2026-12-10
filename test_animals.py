@@ -31,8 +31,8 @@ def colors_of(character):
 class CastTest(unittest.TestCase):
     # Equivalence Class: the cast — the animals in the order of the preview, walkers before flyers
     def test_cast_lists_the_zoo_in_order(self):
-        self.assertEqual(list(CAST), ["bunny", "bird", "butterfly"])
-        self.assertEqual([CAST[name].flies for name in CAST], [False, True, True])
+        self.assertEqual(list(CAST), ["lion", "zebra", "giraffe", "elephant", "bunny", "bird", "butterfly"])
+        self.assertEqual([CAST[name].flies for name in CAST], [False] * 5 + [True, True])
 
 
 class FlyerTest(unittest.TestCase):
