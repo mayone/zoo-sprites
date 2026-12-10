@@ -3,7 +3,7 @@ import unittest
 
 import gif
 from canvas import CENTER, SIDE
-from characters import CAST, COPIED, NEW_STYLE
+from characters import CAST, COPIED, HOPPERS, NEW_STYLE
 from looks import problems
 from palette import BLUE, BROWN, ORANGE, OUTLINE, PINK, SLATE, WHITE, YELLOW
 
@@ -154,7 +154,11 @@ class NewStyleTest(unittest.TestCase):
     def test_new_animals_follow_the_look_rules(self):
         for name in NEW_STYLE:
             with self.subTest(name=name):
-                self.assertEqual(problems(CAST[name]), [])
+                self.assertEqual(problems(CAST[name], hops=name in HOPPERS), [])
+
+    # Equivalence Class: the hoppers — every one is an animal that follows the look rules
+    def test_hoppers_are_new_style(self):
+        self.assertLessEqual(set(HOPPERS), set(NEW_STYLE))
 
     # Equivalence Class: the cast — every character is a copied one or follows the look rules, never both
     def test_every_character_is_new_style_or_copied(self):

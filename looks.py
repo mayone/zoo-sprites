@@ -10,6 +10,7 @@ MAX_COLORS = 15
 WALK_FRAMES = 4
 FLY_FRAMES = 2
 IDLE_FRAMES = 8
+AIRBORNE_FRAME = 2
 OPACITY = 0.6
 TEXT_CONTRAST = 3.0
 MIDDLE = (SIDE - 1) / 2
@@ -40,7 +41,7 @@ def has_cross_mouth(frame: Frame) -> bool:
     )
 
 
-def problems(character: Character) -> list[str]:
+def problems(character: Character, hops: bool = False) -> list[str]:
     walk, idle = character.walk, character.idle
     frames = [("walk", index, frame) for index, frame in enumerate(walk)]
     frames += [("idle", index, frame) for index, frame in enumerate(idle)]
@@ -51,6 +52,11 @@ def problems(character: Character) -> list[str]:
             found.append(f"walk has {len(walk)} frames, a flyer has {FLY_FRAMES}")
         elif walk[0] == walk[1]:
             found.append("the two walk frames of a flyer are the same")
+    elif hops:
+        if len(walk) != WALK_FRAMES or len(set(walk)) != WALK_FRAMES:
+            found.append(
+                f"a hop has {WALK_FRAMES} frames that all differ, this walk has {len(set(walk))} in {len(walk)}"
+            )
     elif len(walk) != WALK_FRAMES:
         found.append(f"walk has {len(walk)} frames, a walker has {WALK_FRAMES}")
     elif walk[0] != walk[2] or walk[1] == walk[3] or walk[0] in (walk[1], walk[3]):
@@ -62,11 +68,7 @@ def problems(character: Character) -> list[str]:
     if character.flies:
         found.extend(_off_the_middle(frames))
     else:
-        found.extend(
-            f"{kind} frame {index} ends on row {lowest_row(frame)}, a walker stands on row {FEET_ROW}"
-            for kind, index, frame in frames
-            if lowest_row(frame) != FEET_ROW
-        )
+        found.extend(_off_the_ground(frames, hops, len(walk) == WALK_FRAMES))
     if walk and idle:
         shift = abs(centroid_x(walk[0]) - centroid_x(idle[0]))
         if shift > MAX_SHIFT:
@@ -77,6 +79,22 @@ def problems(character: Character) -> list[str]:
         if dark_contrast(color) < MIN_DARK_CONTRAST
     )
     found.extend(f"{kind} frame {index} has a cross mouth" for kind, index, frame in frames if has_cross_mouth(frame))
+    return found
+
+
+def _off_the_ground(frames: list[tuple[str, int, Frame]], hops: bool, whole_cycle: bool) -> list[str]:
+    found = []
+    for kind, index, frame in frames:
+        row = lowest_row(frame)
+        if hops and kind == "walk":
+            if not whole_cycle:
+                continue
+            if index == AIRBORNE_FRAME:
+                if row >= FEET_ROW:
+                    found.append(f"walk frame {index} ends on row {row}: the third frame of a hop is in the air")
+                continue
+        if row != FEET_ROW:
+            found.append(f"{kind} frame {index} ends on row {row}, a walker stands on row {FEET_ROW}")
     return found
 
 

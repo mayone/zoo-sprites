@@ -12,6 +12,7 @@ from animals.zebra import zebra
 from sprite import Character
 
 COPIED = ("bunny", "bird", "butterfly")
+HOPPERS: tuple[str, ...] = ()
 NEW_STYLE: tuple[str, ...] = (
     "lion", "zebra", "giraffe", "elephant", "penguin", "polar_bear", "seal", "bear", "panda", "fox", "owl",
 )

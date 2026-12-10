@@ -69,6 +69,16 @@ GOOD = Character(
 WINGS_UP = block(SMALL_BODY)
 WINGS_DOWN = block(SMALL_BODY, [(15, 15), (16, 15)])
 GOOD_FLYER = Character(walk=(WINGS_UP, WINGS_DOWN), idle=(WINGS_UP, WINGS_DOWN) * 4, flies=True)
+GOOD_HOPPER = Character(
+    walk=(
+        block(BODY, [(12, 20)]),
+        block(BODY, [(14, 20)]),
+        raised(raised(block(BODY, [(16, 20)]))),
+        block(BODY, [(18, 20)]),
+    ),
+    idle=GOOD.idle,
+    flies=False,
+)
 
 
 class ProblemsTest(unittest.TestCase):
@@ -133,6 +143,40 @@ class ProblemsTest(unittest.TestCase):
         found = problems(low)
         self.assertEqual(len(found), 1)
         self.assertIn("middle", found[0])
+
+
+class HopTest(unittest.TestCase):
+    # Equivalence Class: a hopper with four different frames and the third in the air — no problem when it is checked as a hopper
+    def test_a_hopper_has_no_problems_as_a_hopper(self):
+        self.assertEqual(problems(GOOD_HOPPER, hops=True), [])
+
+    # Equivalence Class: the same hopper checked as a walker — problems, so the walker rules do not let a hop pass
+    def test_a_hopper_fails_the_walker_rules(self):
+        self.assertTrue(problems(GOOD_HOPPER))
+
+    # Equivalence Class: a hop whose third frame stays on row 30 — one problem that says in the air
+    def test_a_hop_whose_third_frame_stays_down_is_a_problem(self):
+        first, second, _, fourth = GOOD_HOPPER.walk
+        grounded = replace(GOOD_HOPPER, walk=(first, second, block(BODY, [(15, 22)]), fourth))
+        found = problems(grounded, hops=True)
+        self.assertEqual(len(found), 1)
+        self.assertIn("in the air", found[0])
+
+    # Equivalence Class: a hop with the same frame twice, or with three frames — one problem about the hop
+    def test_a_hop_with_a_repeated_frame_is_a_problem(self):
+        first, second, third, fourth = GOOD_HOPPER.walk
+        for walk in ((first, second, third, first), (first, second, third)):
+            with self.subTest(frames=len(walk)):
+                found = problems(replace(GOOD_HOPPER, walk=walk), hops=True)
+                self.assertEqual(len(found), 1)
+                self.assertIn("hop", found[0])
+
+    # Equivalence Class: a hop whose second frame is off the ground — one problem that names row 30
+    def test_a_hop_that_leaves_the_ground_early_is_a_problem(self):
+        first, second, third, fourth = GOOD_HOPPER.walk
+        found = problems(replace(GOOD_HOPPER, walk=(first, raised(second), third, fourth)), hops=True)
+        self.assertEqual(len(found), 1)
+        self.assertIn("row 30", found[0])
 
 
 class MeasureTest(unittest.TestCase):
