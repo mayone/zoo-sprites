@@ -3,12 +3,15 @@ from animals.bunny import bunny
 from animals.capybara import capybara
 from animals.crocodile import crocodile
 from animals.elephant import elephant
+from animals.flamingo import flamingo
 from animals.flyers import bird, butterfly
 from animals.fox import fox
 from animals.giraffe import giraffe
 from animals.hippo import hippo
 from animals.lion import lion
+from animals.monkey import monkey
 from animals.owl import owl
+from animals.peacock import peacock
 from animals.penguin import penguin
 from animals.seal import seal
 from animals.zebra import zebra
@@ -18,7 +21,7 @@ COPIED = ("bunny", "bird", "butterfly")
 HOPPERS: tuple[str, ...] = ()
 NEW_STYLE: tuple[str, ...] = (
     "lion", "zebra", "giraffe", "elephant", "hippo", "penguin", "polar_bear", "seal", "bear", "panda", "fox",
-    "crocodile", "capybara", "owl",
+    "monkey", "crocodile", "capybara", "flamingo", "peacock", "owl",
 )
 CAST: dict[str, Character] = {
     "lion": lion(),
@@ -33,8 +36,11 @@ CAST: dict[str, Character] = {
     "panda": panda(),
     "fox": fox(),
     "bunny": bunny(),
+    "monkey": monkey(),
     "crocodile": crocodile(),
     "capybara": capybara(),
+    "flamingo": flamingo(),
+    "peacock": peacock(),
     "owl": owl(),
     "bird": bird(),
     "butterfly": butterfly(),

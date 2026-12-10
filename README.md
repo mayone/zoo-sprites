@@ -20,8 +20,11 @@ Pixel sprites of zoo animals for the background of a terminal: each animal walks
 | `panda` | panda | walks | waves |
 | `fox` | fox | walks | lifts its tail |
 | `bunny` | rabbit | hops | sniffs and blinks |
+| `monkey` | monkey | walks on all fours | scratches its head |
 | `crocodile` | crocodile | walks low to the ground | opens its jaws |
 | `capybara` | capybara | walks | balances an orange on its head |
+| `flamingo` | flamingo | walks on two long legs | stands on one leg |
+| `peacock` | peacock | walks with its train folded | fans its train |
 | `owl` | owl | flies | hovers and blinks |
 | `bird` | small bird | flies | flaps |
 | `butterfly` | butterfly | flies | flaps |

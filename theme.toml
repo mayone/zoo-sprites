@@ -25,5 +25,5 @@ walk = ["bear", "fox", "bunny", "panda"]
 fly = ["butterfly", "owl"]
 
 [jungle]
-walk = ["crocodile", "capybara"]
+walk = ["monkey", "crocodile", "capybara", "flamingo", "peacock"]
 fly = ["butterfly"]
