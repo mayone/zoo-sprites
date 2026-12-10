@@ -1,0 +1,222 @@
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from camera import Shot, picture
+from characters import CAST, COPIED, NEW_STYLE
+from solid import solid_of
+from test_camera import placed
+from turning import (
+    AXIS,
+    DIRECTIONS,
+    GROUND,
+    HEADINGS,
+    LEVEL,
+    PITCH,
+    SIDE,
+    THIN,
+    TURNING_CAST,
+    pivot,
+    strip,
+    turn_of,
+    turning_of,
+)
+
+ROOT = Path(__file__).parent
+AS_DRAWN = (0.0, 1.0)
+HALF_TURN = (0.0, -1.0)
+# Functions whose last digit can differ from one computer or Python to the next
+NOT_THE_SAME_EVERYWHERE = (
+    "math.sin", "math.cos", "math.tan", "math.atan", "math.hypot", "math.pow", "math.exp", "math.log", "** 0.5",
+)
+
+
+def every_frame(turning):
+    return [frame for direction in turning.walk for frame in direction] + list(turning.idle)
+
+
+def colors_of(frames):
+    return {pixel for frame in frames for row in frame for pixel in row if pixel is not None}
+
+
+def drawings(name):
+    """Each different flat frame of an animal: its frames, the frame, and whether it faces the viewer."""
+    character = CAST[name]
+    for frames, faces_viewer in ((character.walk, False), (character.idle, name in NEW_STYLE)):
+        for frame in dict.fromkeys(frames):
+            yield frames, frame, faces_viewer
+
+
+class HeadingsTest(unittest.TestCase):
+    # Equivalence Class: the nine directions — from facing the viewer, over facing the right, to facing away
+    def test_headings_go_from_the_front_over_the_right_to_the_back(self):
+        self.assertEqual(len(HEADINGS), DIRECTIONS)
+        self.assertEqual((HEADINGS[0], HEADINGS[4], HEADINGS[8]), ((0.0, 1.0), (1.0, 0.0), (0.0, -1.0)))
+        sines = [sine for sine, _ in HEADINGS[:5]]
+        self.assertEqual(sines, sorted(set(sines)))
+        for direction in range(5):
+            with self.subTest(direction=direction):
+                sine, cosine = HEADINGS[direction]
+                self.assertEqual(HEADINGS[8 - direction], (sine, -cosine))
+
+    # Equivalence Class: a direction between two axes of the picture — the turn of the solid is smaller, because the camera sees the ground squashed
+    def test_headings_allow_for_the_squashed_ground(self):
+        expected = {
+            1: (0.1724321482694466, 0.9850213978605661),
+            2: (0.38928162063502497, 0.9211187870387665),
+            3: (0.714172571469341, 0.6999696694578051),
+        }
+        for direction, (sine, cosine) in expected.items():
+            with self.subTest(direction=direction):
+                self.assertAlmostEqual(HEADINGS[direction][0], sine, places=12)
+                self.assertAlmostEqual(HEADINGS[direction][1], cosine, places=12)
+
+    # Equivalence Class: the turn of a drawing for a direction — none for a front drawing toward the viewer and for a side drawing to the right
+    def test_turn_of_a_drawing_depends_on_where_it_faces(self):
+        self.assertEqual(turn_of(0, True), (0.0, 1.0))
+        self.assertEqual(turn_of(2, True), HEADINGS[2])
+        self.assertEqual(turn_of(4, False), (0.0, 1.0))
+        self.assertEqual(turn_of(0, False), (-1.0, 0.0))
+        self.assertEqual(turn_of(8, False), (1.0, 0.0))
+        self.assertLess(turn_of(3, False)[0], 0)
+        self.assertGreater(turn_of(5, False)[0], 0)
+
+
+class PivotTest(unittest.TestCase):
+    # Equivalence Class: the frames of a walk or an idle — the column in the middle of all the columns that they draw
+    def test_pivot_is_the_middle_of_the_drawn_columns(self):
+        self.assertEqual(pivot(CAST["lion"].walk), 15)
+        self.assertEqual(pivot(CAST["lion"].idle), 18)
+
+
+class TurningCastTest(unittest.TestCase):
+    # Equivalence Class: the animals with depth — every animal of the cast, in its order
+    def test_every_animal_turns_in_the_order_of_the_cast(self):
+        self.assertEqual(list(TURNING_CAST), list(CAST))
+
+    # Equivalence Class: a new animal — a walk for each of the nine directions and an idle, with the frame counts of the flat animal, each 40 by 40
+    def test_new_animal_walks_in_nine_directions(self):
+        for name in NEW_STYLE:
+            with self.subTest(name=name):
+                turning = TURNING_CAST[name]
+                self.assertEqual([len(direction) for direction in turning.walk], [len(CAST[name].walk)] * 9)
+                self.assertEqual(len(turning.idle), len(CAST[name].idle))
+                for frame in every_frame(turning):
+                    self.assertEqual([len(row) for row in frame], [40] * 40)
+
+    # Equivalence Class: a copied animal, which has one view — a walk in one direction, with the frame counts of the flat animal, each 40 by 40
+    def test_copied_animal_walks_in_one_direction(self):
+        for name in COPIED:
+            with self.subTest(name=name):
+                turning = TURNING_CAST[name]
+                self.assertEqual([len(direction) for direction in turning.walk], [len(CAST[name].walk)])
+                self.assertEqual(len(turning.idle), len(CAST[name].idle))
+                for frame in every_frame(turning):
+                    self.assertEqual([len(row) for row in frame], [40] * 40)
+
+    # Equivalence Class: the directions of a new animal — the three around the right walk as the side drawing does, and the others stand as the front drawing does
+    def test_side_drawing_walks_and_front_drawing_stands(self):
+        for name in NEW_STYLE:
+            for direction, walk in enumerate(TURNING_CAST[name].walk):
+                with self.subTest(name=name, direction=direction):
+                    different = len(set(CAST[name].walk)) if direction in (3, 4, 5) else 1
+                    self.assertEqual(len(set(walk)), different)
+
+    # Equivalence Class: a new animal that walks toward the viewer — the picture of its first idle frame
+    def test_walk_toward_the_viewer_is_the_first_idle_frame(self):
+        for name in NEW_STYLE:
+            with self.subTest(name=name):
+                self.assertEqual(TURNING_CAST[name].walk[0][0], TURNING_CAST[name].idle[0])
+
+    # Equivalence Class: a new animal that walks to the right — its side drawing as it is drawn, seen from 25 degrees above
+    def test_walk_to_the_right_is_the_side_drawing_from_above(self):
+        for name in NEW_STYLE:
+            walk = CAST[name].walk
+            for number, frame in enumerate(walk):
+                with self.subTest(name=name, number=number):
+                    expected = picture(
+                        solid_of(frame, False, THIN.get(name)), pivot(walk), Shot(AS_DRAWN, PITCH, SIDE, AXIS, GROUND)
+                    )
+                    self.assertEqual(TURNING_CAST[name].walk[4][number], expected)
+
+    # Equivalence Class: every different frame of every animal, as it is drawn, from eye level — the flat frame again, pixel for pixel
+    def test_level_view_is_the_flat_frame(self):
+        for name in CAST:
+            for number, (frames, frame, faces_viewer) in enumerate(drawings(name)):
+                with self.subTest(name=name, number=number):
+                    solid = solid_of(frame, faces_viewer, THIN.get(name))
+                    level = picture(solid, pivot(frames), Shot(AS_DRAWN, LEVEL, SIDE, AXIS, GROUND))
+                    self.assertEqual(level, placed(frame, pivot(frames)))
+
+    # Equivalence Class: every different side drawing, after a half turn, from eye level — the flat frame mirrored
+    def test_half_turn_of_a_side_drawing_is_the_mirrored_flat_frame(self):
+        for name in CAST:
+            for number, (frames, frame, faces_viewer) in enumerate(drawings(name)):
+                if faces_viewer:
+                    continue
+                with self.subTest(name=name, number=number):
+                    solid = solid_of(frame, False, THIN.get(name))
+                    level = picture(solid, pivot(frames), Shot(HALF_TURN, LEVEL, SIDE, AXIS, GROUND))
+                    self.assertEqual(level, placed(frame, pivot(frames), mirrored=True))
+
+    # Equivalence Class: the frames of an animal with depth — no color that its flat frames do not have
+    def test_frames_use_only_the_colors_of_the_flat_frames(self):
+        for name, turning in TURNING_CAST.items():
+            with self.subTest(name=name):
+                flat = colors_of(CAST[name].walk + CAST[name].idle)
+                self.assertLessEqual(colors_of(every_frame(turning)), flat)
+
+    # Equivalence Class: every animal with depth — a cell side, a count of walk cells and a count of colors that the shader generator of the dotfiles reads
+    def test_frames_fit_the_generator(self):
+        self.assertEqual(SIDE % 8, 0)
+        self.assertLessEqual(SIDE, 96)
+        for name, turning in TURNING_CAST.items():
+            with self.subTest(name=name):
+                self.assertLessEqual(len(turning.walk), 16)
+                self.assertLessEqual(len(turning.walk) * len(turning.walk[0]), 64)
+                self.assertLessEqual(len(colors_of(every_frame(turning))), 15)
+
+    # Equivalence Class: the butterfly, whose wings are thin — one voxel deep, so its picture differs from the picture of a butterfly with the depth of its shape
+    def test_butterfly_is_one_voxel_thick(self):
+        walk = CAST["butterfly"].walk
+        thin = solid_of(walk[0], False, THIN["butterfly"])
+        shot = Shot(AS_DRAWN, PITCH, SIDE, AXIS, GROUND)
+
+        self.assertEqual({column.layers for column in thin.values()}, {0})
+        self.assertEqual(TURNING_CAST["butterfly"].walk[0][0], picture(thin, pivot(walk), shot))
+        self.assertNotEqual(TURNING_CAST["butterfly"].walk[0][0], picture(solid_of(walk[0], False), pivot(walk), shot))
+
+    # Equivalence Class: an animal that does not fit its cell — an error that names the animal and the pixel
+    def test_animal_that_does_not_fit_names_itself(self):
+        with mock.patch("turning.SIDE", 24):
+            with self.assertRaisesRegex(ValueError, r"^lion: pixel \(-?\d+, -?\d+\) is outside the 24x24 canvas$"):
+                turning_of("lion", CAST["lion"])
+
+
+class StripTest(unittest.TestCase):
+    # Equivalence Class: the walk of an animal as a strip — one picture a frame, with the directions side by side from left to right
+    def test_strip_puts_the_directions_side_by_side(self):
+        walk = TURNING_CAST["lion"].walk
+
+        frames = strip(walk)
+
+        self.assertEqual(len(frames), 4)
+        for number, frame in enumerate(frames):
+            self.assertEqual([len(row) for row in frame], [SIDE * DIRECTIONS] * SIDE)
+            for direction in range(DIRECTIONS):
+                cell = tuple(row[direction * SIDE:(direction + 1) * SIDE] for row in frame)
+                self.assertEqual(cell, walk[direction][number])
+
+
+class SourceTest(unittest.TestCase):
+    # Equivalence Class: the modules that draw the solids — no function whose result can differ between two computers, so that the files have the same bytes everywhere
+    def test_modules_use_only_arithmetic_that_every_computer_agrees_on(self):
+        for module in ("solid.py", "camera.py", "turning.py"):
+            text = (ROOT / module).read_text(encoding="utf-8")
+            for function in NOT_THE_SAME_EVERYWHERE:
+                with self.subTest(module=module, function=function):
+                    self.assertFalse(function in text, f"{module} uses {function}")
+
+
+if __name__ == "__main__":
+    unittest.main()
