@@ -16,6 +16,10 @@ segment = 24
 walk = ["lion", "zebra", "giraffe", "elephant"]
 fly = ["bird"]
 
+[polar]
+walk = ["penguin", "penguin", "polar_bear", "seal"]
+fly = ["bird"]
+
 [forest]
-walk = ["bunny"]
+walk = ["bear", "bunny", "panda"]
 fly = ["butterfly"]

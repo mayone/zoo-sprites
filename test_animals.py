@@ -3,7 +3,7 @@ import unittest
 from canvas import CENTER, SIDE
 from characters import CAST, COPIED, NEW_STYLE
 from looks import problems
-from palette import BLUE, BROWN, ORANGE, OUTLINE, PINK, WHITE, YELLOW
+from palette import BLUE, BROWN, ORANGE, OUTLINE, PINK, SLATE, WHITE, YELLOW
 
 FLYERS = ("bird", "butterfly")
 
@@ -28,11 +28,23 @@ def colors_of(character):
     return {pixel for frame in character.walk + character.idle for row in frame for pixel in row if pixel is not None}
 
 
+def shape_of(character):
+    return [
+        tuple(tuple(pixel is not None for pixel in row) for row in frame) for frame in character.walk + character.idle
+    ]
+
+
 class CastTest(unittest.TestCase):
     # Equivalence Class: the cast — the animals in the order of the preview, walkers before flyers
     def test_cast_lists_the_zoo_in_order(self):
-        self.assertEqual(list(CAST), ["lion", "zebra", "giraffe", "elephant", "bunny", "bird", "butterfly"])
-        self.assertEqual([CAST[name].flies for name in CAST], [False] * 5 + [True, True])
+        self.assertEqual(
+            list(CAST),
+            [
+                "lion", "zebra", "giraffe", "elephant", "penguin", "polar_bear", "seal", "bear", "panda",
+                "bunny", "bird", "butterfly",
+            ],
+        )
+        self.assertEqual([CAST[name].flies for name in CAST], [False] * 10 + [True, True])
 
 
 class FlyerTest(unittest.TestCase):
@@ -97,6 +109,18 @@ class BunnyTest(unittest.TestCase):
     # Equivalence Class: the colors of the bunny — outline, white, and pink
     def test_bunny_uses_three_colors(self):
         self.assertEqual(colors_of(CAST["bunny"]), {OUTLINE, WHITE, PINK})
+
+
+class BearTest(unittest.TestCase):
+    # Equivalence Class: the polar bear — the pixels of the bear once each color is its order of appearance
+    def test_polar_bear_shares_the_pixels_of_the_bear(self):
+        self.assertEqual(numbered(CAST["polar_bear"]), numbered(CAST["bear"]))
+
+    # Equivalence Class: the panda — the outline of the bear, white with slate ears, eye patches and limbs
+    def test_panda_has_the_shape_of_the_bear(self):
+        self.assertEqual(shape_of(CAST["panda"]), shape_of(CAST["bear"]))
+        self.assertLessEqual({WHITE, SLATE}, colors_of(CAST["panda"]))
+        self.assertNotIn(SLATE, colors_of(CAST["polar_bear"]))
 
 
 class NewStyleTest(unittest.TestCase):
