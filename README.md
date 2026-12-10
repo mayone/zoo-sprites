@@ -1,0 +1,110 @@
+# zoo-sprites
+
+Pixel sprites of zoo animals for the background of a terminal: each animal walks or flies behind the text, and most of them turn to face you when they stop. A Python script draws them, and the GIF files it writes are in this repository.
+
+![All frames of all animals](preview.png)
+
+## Animals
+
+| Name | Animal | Moves | Rests |
+| --- | --- | --- | --- |
+| `lion` | lion | walks | flicks its tail |
+| `zebra` | zebra | walks | flicks its tail |
+| `giraffe` | giraffe | walks | chews |
+| `elephant` | elephant | walks | flaps its ears |
+| `penguin` | penguin | waddles | flaps its flippers |
+| `polar_bear` | polar bear | walks | waves |
+| `seal` | seal | arches and stretches on its belly | claps its flippers |
+| `bear` | brown bear | walks | waves |
+| `panda` | panda | walks | waves |
+| `fox` | fox | walks | lifts its tail |
+| `bunny` | rabbit | hops | sniffs and blinks |
+| `owl` | owl | flies | hovers and blinks |
+| `bird` | small bird | flies | flaps |
+| `butterfly` | butterfly | flies | flaps |
+
+A moving animal is a side view that faces right, with a big head and a small body. A resting animal faces the viewer and stands up like a plush toy. `bunny`, `bird`, and `butterfly` are older drawings and keep one view. The three bears share one drawing and differ in color only.
+
+## Files
+
+Each animal has `sprites/<name>/walk.gif` and `sprites/<name>/idle.gif`:
+
+- GIF89a, 32 by 32 pixels, a global color table, index 0 transparent.
+- Every frame covers the whole canvas, is not interlaced, restores to the background (disposal 2), and lasts 12 centiseconds. The animation loops.
+- A walker has 4 walk frames and 8 idle frames. Its feet are on row 30, except for the one frame of `bunny` in the air.
+- A flyer has 2 walk frames. `owl` has 8 idle frames, and `bird` and `butterfly` have 2.
+- The frames face right. A program that shows them mirrors the frames for the other direction.
+- The walk and idle files of an animal have at most 15 colors together.
+
+## Change or add an animal
+
+`animals/` holds one module for each drawing. A frame is a picture of 32 lines of 32 letters, and a legend gives each letter its color. `characters.py` lists the animals in `CAST`, and `palette.py` holds the colors. `looks.py` holds the rules of a zoo animal, such as the row of its feet and how far its resting pose may sit from its walking pose, and the tests apply them to every name in `NEW_STYLE`. `theme.toml` lists the areas of the [Claude desktop app](#claude-desktop-app) background.
+
+After a change, write the files again and run the tests:
+
+```console
+python3 -B draw.py
+python3 -B theme.py
+python3 -B -m unittest discover -p 'test_*.py'
+```
+
+`draw.py` writes the GIF files and `preview.png`, and `theme.py` writes `plugin/zoo-theme/hooks/scenes.js`. The same code always writes the same bytes, and a test fails when a file in the repository is not what the code writes. The scripts need Python 3.11 or later and nothing else. Two tests run the `claude` command and skip without it.
+
+## Use in Ghostty
+
+The Ghostty background of [mayone/dotfiles](https://github.com/mayone/dotfiles) shows these sprites: its `ghostty/zoo_shader.py` pins a commit of this repository and downloads `sprites/<name>/walk.gif` and `sprites/<name>/idle.gif` over HTTPS.
+
+The generator of the dotfiles accepts a square GIF whose side is a multiple of 8 and at most 96 pixels, without interlace, with at most 64 frames, and with at most 15 colors in the walk and idle files of a sprite together.
+
+## Claude desktop app
+
+`plugin/zoo-theme` is a Claude Code mod: the animals walk and fly behind the conversation in the Code tab of the Claude desktop app, on a cream page in light mode and a dark one in dark mode. In dark mode their colors get darker, so that the text keeps a contrast of 3 to 1.
+
+It shows in local sessions of the Code tab on Windows and macOS. A WSL session loads no plugins. It needs Claude Code 2.1.324 or later in the Code tab: `/status` there shows the version.
+
+### Install
+
+Clone this repository and run the script of your system. It copies `plugin/zoo-theme` to `.claude/skills/zoo-theme` in your home folder, or in `CLAUDE_CONFIG_DIR` when that is set, and replaces an older copy there.
+
+On Windows, in PowerShell or cmd:
+
+```console
+git clone https://github.com/mayone/zoo-sprites.git
+cd zoo-sprites
+.\apply.cmd
+```
+
+`apply.cmd` has never been run on Windows.
+
+On macOS:
+
+```console
+git clone https://github.com/mayone/zoo-sprites.git
+cd zoo-sprites
+./apply.sh
+```
+
+Then start a new session in the Code tab and send a message: the background shows after the first message.
+
+If another mod on this computer also sets the theme, the two compete for the background: turn one of them off. `/zoo off` turns this one off.
+
+### Pick the background
+
+Each new session shows a random area of `theme.toml`. `/zoo` in the Code tab changes that on this computer:
+
+| Command | What it does |
+| --- | --- |
+| `/zoo` | Shows the choice and the areas |
+| `/zoo <area>` | Shows that area now and in new sessions |
+| `/zoo random` | Shows a random area in each new session |
+| `/zoo off` | Turns the background off, now and in new sessions |
+
+### Update and remove
+
+To update, run `git pull`, run `apply.cmd` or `apply.sh` again, and start a new session.
+
+To remove the background, delete `.claude/skills/zoo-theme` in your home folder and start a new session. If the colors stay, open Settings in the Code tab, search for `code appearance`, and select **Remove colors**.
+
+## License
+
+The code is under the MIT License (`LICENSE`). The sprites are dedicated to the public domain under CC0 1.0 (`LICENSE-SPRITES`): the GIF files in `sprites/`, `preview.png`, the pixel art in the source files, and the scenes in `plugin/zoo-theme/hooks/scenes.js`. `plugin/zoo-theme/hooks/make-colors.js` and `make-colors.d.ts` come from the Claude Code mod documentation, unchanged, and neither license covers them.
