@@ -1,0 +1,17 @@
+# The areas of the Claude desktop background. After a change, run
+# `python3 -B theme.py`, commit plugin/zoo-theme/hooks/scenes.js, and run
+# apply.sh or apply.cmd again on each computer. Names are directories under
+# sprites/, and a name can repeat. `fly` animals also hover up and down.
+
+# Sprite pixels in a screen point, opacity of the sprites, lowest contrast of
+# the text over a sprite in dark mode, sprite pixels walked each second, and
+# seconds from one walk to the next
+scale = 3
+opacity = 0.6
+contrast = 3
+speed = 24
+segment = 24
+
+[forest]
+walk = ["bunny"]
+fly = ["butterfly"]
