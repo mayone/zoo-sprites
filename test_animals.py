@@ -1,7 +1,8 @@
 import unittest
 
 from canvas import CENTER, SIDE
-from characters import CAST
+from characters import CAST, COPIED, NEW_STYLE
+from looks import problems
 from palette import BLUE, BROWN, ORANGE, OUTLINE, PINK, WHITE, YELLOW
 
 FLYERS = ("bird", "butterfly")
@@ -96,6 +97,19 @@ class BunnyTest(unittest.TestCase):
     # Equivalence Class: the colors of the bunny — outline, white, and pink
     def test_bunny_uses_three_colors(self):
         self.assertEqual(colors_of(CAST["bunny"]), {OUTLINE, WHITE, PINK})
+
+
+class NewStyleTest(unittest.TestCase):
+    # Equivalence Class: every animal drawn for the zoo — it breaks none of the look rules
+    def test_new_animals_follow_the_look_rules(self):
+        for name in NEW_STYLE:
+            with self.subTest(name=name):
+                self.assertEqual(problems(CAST[name]), [])
+
+    # Equivalence Class: the cast — every character is a copied one or follows the look rules, never both
+    def test_every_character_is_new_style_or_copied(self):
+        self.assertEqual(set(NEW_STYLE) | set(COPIED), set(CAST))
+        self.assertFalse(set(NEW_STYLE) & set(COPIED))
 
 
 class EveryCharacterTest(unittest.TestCase):
