@@ -52,9 +52,14 @@ python3 -B -m unittest discover -p 'test_*.py'
 
 ## Use in Ghostty
 
-The Ghostty background of [mayone/dotfiles](https://github.com/mayone/dotfiles) shows these sprites: its `ghostty/zoo_shader.py` pins a commit of this repository and downloads `sprites/<name>/walk.gif` and `sprites/<name>/idle.gif` over HTTPS.
+The files fit the sprite background of Ghostty in [mayone/dotfiles](https://github.com/mayone/dotfiles): a generator there turns the walk and idle GIF files of each sprite into a shader that draws the sprites behind the text. It accepts a square GIF whose side is a multiple of 8 and at most 96 pixels, without interlace, with at most 64 frames, and with at most 15 colors in the walk and idle files of a sprite together.
 
-The generator of the dotfiles accepts a square GIF whose side is a multiple of 8 and at most 96 pixels, without interlace, with at most 64 frames, and with at most 15 colors in the walk and idle files of a sprite together.
+A program can download the files of one commit over HTTPS, without a GitHub login:
+
+```
+https://raw.githubusercontent.com/mayone/zoo-sprites/<commit>/sprites/<name>/walk.gif
+https://raw.githubusercontent.com/mayone/zoo-sprites/<commit>/sprites/<name>/idle.gif
+```
 
 ## Claude desktop app
 

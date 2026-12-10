@@ -14,6 +14,15 @@ class ReadmeTest(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertIn(f"`{name}`", text)
 
+    # Equivalence Class: the README — it gives the address of a sprite file at a commit, for a program that downloads it
+    def test_readme_gives_the_address_of_a_sprite_file(self):
+        text = (ROOT / "README.md").read_text(encoding="utf-8")
+        for kind in ("walk", "idle"):
+            with self.subTest(kind=kind):
+                self.assertIn(
+                    f"https://raw.githubusercontent.com/mayone/zoo-sprites/<commit>/sprites/<name>/{kind}.gif", text
+                )
+
     # Equivalence Class: the license files — MIT for the code and CC0 1.0 for the sprites, and the README points at both
     def test_license_files_are_mit_and_cc0(self):
         text = (ROOT / "README.md").read_text(encoding="utf-8")
