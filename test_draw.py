@@ -6,12 +6,14 @@ from pathlib import Path
 
 import draw
 from canvas import SIDE
-from characters import CAST
+from characters import CAST, COPIED, NEW_STYLE
 from test_gif import read_gif
+from turning import TURNING_CAST, strip
 
 ROOT = Path(__file__).parent
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 PREVIEW = Path("preview.png")
+PREVIEW_3D = Path("preview3d.png")
 BACKGROUND = (128, 128, 128)
 SCALE = 4
 
@@ -53,10 +55,16 @@ class RenderTest(unittest.TestCase):
         cls.out = Path(cls.enterClassContext(tempfile.TemporaryDirectory()))
         draw.render(cls.out)
 
-    # Equivalence Class: a render into an empty directory — walk.gif and idle.gif for each character of the cast, and preview.png
-    def test_every_character_gets_two_gifs_and_the_preview(self):
+    # Equivalence Class: a render into an empty directory — walk.gif and idle.gif for each character of the cast, flat and with depth, and the two previews
+    def test_every_character_gets_four_gifs_and_the_previews(self):
         expected = sorted(
-            [PREVIEW] + [Path("sprites", name, f"{kind}.gif") for name in CAST for kind in ("walk", "idle")]
+            [PREVIEW, PREVIEW_3D]
+            + [
+                Path(folder, name, f"{kind}.gif")
+                for folder in ("sprites", "sprites3d")
+                for name in CAST
+                for kind in ("walk", "idle")
+            ]
         )
 
         self.assertEqual(files_under(self.out), expected)
@@ -71,6 +79,46 @@ class RenderTest(unittest.TestCase):
                     self.assertEqual((decoded.width, decoded.height), (32, 32))
                     self.assertEqual(set(decoded.interlaced), {False})
                     self.assertEqual(set(decoded.delays), {12})
+
+    # Equivalence Class: the 3D GIFs of a new animal — a walk whose frames each hold the nine directions side by side, and an idle of one cell
+    def test_3d_gifs_of_a_new_animal_hold_its_strip_and_its_idle(self):
+        for name in NEW_STYLE:
+            turning = TURNING_CAST[name]
+            for kind, frames, size in (("walk", strip(turning.walk), (360, 40)), ("idle", turning.idle, (40, 40))):
+                with self.subTest(name=name, kind=kind):
+                    decoded = read_gif((self.out / "sprites3d" / name / f"{kind}.gif").read_bytes())
+                    self.assertEqual(decoded.frames, list(frames))
+                    self.assertEqual((decoded.width, decoded.height), size)
+                    self.assertEqual(set(decoded.interlaced), {False})
+                    self.assertEqual(set(decoded.delays), {12})
+
+    # Equivalence Class: the 3D GIFs of a copied animal, which has one view — a walk and an idle of one cell
+    def test_3d_gifs_of_a_copied_animal_hold_one_direction(self):
+        for name in COPIED:
+            turning = TURNING_CAST[name]
+            for kind, frames in (("walk", turning.walk[0]), ("idle", turning.idle)):
+                with self.subTest(name=name, kind=kind):
+                    decoded = read_gif((self.out / "sprites3d" / name / f"{kind}.gif").read_bytes())
+                    self.assertEqual(decoded.frames, list(frames))
+                    self.assertEqual((decoded.width, decoded.height), (40, 40))
+                    self.assertEqual(set(decoded.interlaced), {False})
+                    self.assertEqual(set(decoded.delays), {12})
+
+    # Equivalence Class: the 3D preview — a row for each animal, its second walk frame in each of its directions, each pixel four times as large on gray
+    def test_preview_3d_shows_each_animal_in_each_direction(self):
+        image = read_png((self.out / PREVIEW_3D).read_bytes())
+
+        self.assertEqual((len(image[0]), len(image)), (9 * 40 * SCALE, len(CAST) * 40 * SCALE))
+        for row, turning in enumerate(TURNING_CAST.values()):
+            for column in range(9):
+                for y in range(40):
+                    for x in range(40):
+                        pixel = turning.walk[column][1][y][x] if column < len(turning.walk) else None
+                        left = (column * 40 + x) * SCALE
+                        top = (row * 40 + y) * SCALE
+                        expected = BACKGROUND if pixel is None else pixel
+                        if image[top][left] != expected or image[top + SCALE - 1][left + SCALE - 1] != expected:
+                            self.fail(f"animal {row}, direction {column}, pixel {(x, y)} is not {expected}")
 
     # Equivalence Class: the preview — a row for each character, walk frames then idle frames, each pixel four times as large on gray
     def test_preview_shows_every_frame_enlarged(self):
@@ -100,21 +148,25 @@ class RenderTest(unittest.TestCase):
             with self.subTest(path=str(path)):
                 self.assertEqual((again / path).read_bytes(), (self.out / path).read_bytes())
 
-    # Equivalence Class: the files in the repository — the GIF files have the bytes of a fresh render, and the preview has its pixels
+    # Equivalence Class: the files in the repository — the GIF files have the bytes of a fresh render, and each preview has its pixels
     def test_committed_files_are_current(self):
         for path in files_under(self.out):
             with self.subTest(path=str(path)):
                 committed = (ROOT / path).read_bytes()
                 fresh = (self.out / path).read_bytes()
-                if path == PREVIEW:
+                if path in (PREVIEW, PREVIEW_3D):
                     same_pixels = read_png(committed) == read_png(fresh)
-                    self.assertTrue(same_pixels, "preview.png does not show what draw.py draws")
+                    self.assertTrue(same_pixels, f"{path} does not show what draw.py draws")
                 else:
                     self.assertEqual(committed, fresh)
 
     # Equivalence Class: the sprites folder of the repository — one folder for each character of the cast and no other
     def test_sprites_folder_holds_only_the_cast(self):
         self.assertEqual(sorted(path.name for path in (ROOT / "sprites").iterdir()), sorted(CAST))
+
+    # Equivalence Class: the sprites3d folder of the repository — one folder for each character of the cast and no other
+    def test_sprites3d_folder_holds_only_the_cast(self):
+        self.assertEqual(sorted(path.name for path in (ROOT / "sprites3d").iterdir()), sorted(CAST))
 
 
 if __name__ == "__main__":
