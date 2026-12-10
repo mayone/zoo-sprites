@@ -23,6 +23,11 @@ class ReadmeTest(unittest.TestCase):
                     f"https://raw.githubusercontent.com/mayone/zoo-sprites/<commit>/sprites/<name>/{kind}.gif", text
                 )
 
+    # Equivalence Class: the README — it names the script of the dotfiles that pins a commit of this repository
+    def test_readme_names_the_script_that_pins_a_commit(self):
+        text = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn("`ghostty/zoo_shader.py`", text)
+
     # Equivalence Class: the license files — MIT for the code and CC0 1.0 for the sprites, and the README points at both
     def test_license_files_are_mit_and_cc0(self):
         text = (ROOT / "README.md").read_text(encoding="utf-8")
