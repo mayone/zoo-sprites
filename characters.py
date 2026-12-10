@@ -13,8 +13,8 @@ from animals.lion import lion
 from animals.monkey import monkey
 from animals.owl import owl
 from animals.peacock import peacock
-from animals.santa import santa
 from animals.penguin import penguin
+from animals.santa import santa
 from animals.seal import seal
 from animals.zebra import zebra
 from sprite import Character
