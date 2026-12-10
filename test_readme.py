@@ -15,6 +15,11 @@ class ReadmeTest(unittest.TestCase):
         table = text.split("## Animals\n", 1)[1].split("\n## ", 1)[0]
         self.assertEqual(TABLE_ROW.findall(table), list(CAST))
 
+    # Equivalence Class: the README — it names the list that an animal that hops goes into
+    def test_readme_names_the_list_of_hoppers(self):
+        text = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn("`HOPPERS`", text)
+
     # Equivalence Class: the README — it gives the address of a sprite file at a commit, for a program that downloads it
     def test_readme_gives_the_address_of_a_sprite_file(self):
         text = (ROOT / "README.md").read_text(encoding="utf-8")

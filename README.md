@@ -31,7 +31,7 @@ Pixel sprites of zoo animals for the background of a terminal: each animal walks
 | `bird` | small bird | flies | flaps |
 | `butterfly` | butterfly | flies | flaps |
 
-A moving animal is a side view that faces right, with a big head and a small body. A resting animal faces the viewer and stands up like a plush toy. `bunny`, `bird`, and `butterfly` are older drawings and keep one view. The three bears share one drawing and differ in color only.
+A moving animal is a side view that faces right, and most of them have a big head and a small body. A resting animal faces the viewer, and a four-legged one sits or stands upright like a plush toy. `bunny`, `bird`, and `butterfly` are older drawings and keep one view. The three bears share one drawing and differ in color only.
 
 ## Files
 
@@ -46,7 +46,7 @@ Each animal has `sprites/<name>/walk.gif` and `sprites/<name>/idle.gif`:
 
 ## Change or add an animal
 
-`animals/` holds one module for each drawing. A frame is a picture of 32 lines of 32 letters, and a legend gives each letter its color. `characters.py` lists the animals in `CAST`, and `palette.py` holds the colors. `looks.py` holds the rules of a zoo animal, such as the row of its feet and how far its resting pose may sit from its walking pose, and the tests apply them to every name in `NEW_STYLE`. `theme.toml` lists the areas of the [Claude desktop app](#claude-desktop-app) background.
+`animals/` holds one module for each drawing. A frame is a picture of 32 lines of 32 letters, and a legend gives each letter its color. `characters.py` lists the animals in `CAST`, and `palette.py` holds the colors. `looks.py` holds the rules of a zoo animal, such as the row of its feet and how far its resting pose may sit from its walking pose, and the tests apply them to every name in `NEW_STYLE`. An animal that hops is also named in `HOPPERS`: the four frames of its walk all differ, and the third is in the air. `theme.toml` lists the areas of the [Claude desktop app](#claude-desktop-app) background.
 
 After a change, write the files again and run the tests:
 
@@ -60,7 +60,7 @@ python3 -B -m unittest discover -p 'test_*.py'
 
 ## Use in Ghostty
 
-The files fit the sprite background of Ghostty in [mayone/dotfiles](https://github.com/mayone/dotfiles): a generator there turns the walk and idle GIF files of each sprite into a shader that draws the sprites behind the text. It accepts a square GIF whose side is a multiple of 8 and at most 96 pixels, without interlace, with at most 64 frames, and with at most 15 colors in the walk and idle files of a sprite together. Its `ghostty/zoo_shader.py` pins a commit of this repository in `COMMIT`.
+The files fit the sprite background of Ghostty in [mayone/dotfiles](https://github.com/mayone/dotfiles): a generator there turns the walk and idle GIF files of each sprite into a shader that draws the sprites behind the text. It accepts a square GIF whose side is a multiple of 8 and at most 96 pixels, without interlace, with at most 64 frames, and with at most 15 colors in the walk and idle files of a sprite together. `ghostty/zoo_shader.py` of the dotfiles pins a commit of this repository in its `COMMIT`.
 
 A program can download the files of one commit over HTTPS, without a GitHub login:
 
