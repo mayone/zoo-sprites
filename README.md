@@ -25,7 +25,9 @@ Pixel sprites of zoo animals for the background of a terminal: each animal walks
 | `capybara` | capybara | walks | balances an orange on its head |
 | `flamingo` | flamingo | walks on two long legs | stands on one leg |
 | `peacock` | peacock | walks with its train folded | fans its train |
+| `kangaroo` | kangaroo | hops | shows the joey in its pouch |
 | `owl` | owl | flies | hovers and blinks |
+| `santa` | Santa in a sleigh that a reindeer pulls | flies | hovers and waves |
 | `bird` | small bird | flies | flaps |
 | `butterfly` | butterfly | flies | flaps |
 
@@ -37,8 +39,8 @@ Each animal has `sprites/<name>/walk.gif` and `sprites/<name>/idle.gif`:
 
 - GIF89a, 32 by 32 pixels, a global color table, index 0 transparent.
 - Every frame covers the whole canvas, is not interlaced, restores to the background (disposal 2), and lasts 12 centiseconds. The animation loops.
-- A walker has 4 walk frames and 8 idle frames. Its feet are on row 30, except for the one frame of `bunny` in the air.
-- A flyer has 2 walk frames. `owl` has 8 idle frames, and `bird` and `butterfly` have 2.
+- A walker has 4 walk frames and 8 idle frames. Its feet are on row 30, except for the one frame in the air of `bunny` and of `kangaroo`.
+- A flyer has 2 walk frames. `owl` and `santa` have 8 idle frames, and `bird` and `butterfly` have 2.
 - The frames face right. A program that shows them mirrors the frames for the other direction.
 - The walk and idle files of an animal have at most 15 colors together.
 

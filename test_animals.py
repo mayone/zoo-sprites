@@ -57,10 +57,11 @@ class CastTest(unittest.TestCase):
             list(CAST),
             [
                 "lion", "zebra", "giraffe", "elephant", "hippo", "penguin", "polar_bear", "seal", "bear", "panda",
-                "fox", "bunny", "monkey", "crocodile", "capybara", "flamingo", "peacock", "owl", "bird", "butterfly",
+                "fox", "bunny", "monkey", "crocodile", "capybara", "flamingo", "peacock", "kangaroo", "owl", "santa",
+                "bird", "butterfly",
             ],
         )
-        self.assertEqual([CAST[name].flies for name in CAST], [False] * 17 + [True, True, True])
+        self.assertEqual([CAST[name].flies for name in CAST], [False] * 18 + [True, True, True, True])
 
 
 class CopiedTest(unittest.TestCase):
