@@ -1,18 +1,19 @@
+import re
 import unittest
 from pathlib import Path
 
 from characters import CAST
 
 ROOT = Path(__file__).parent
+TABLE_ROW = re.compile(r"^\| `([a-z_]+)` \|", re.MULTILINE)
 
 
 class ReadmeTest(unittest.TestCase):
-    # Equivalence Class: the README — it names every animal of the cast as code
-    def test_readme_names_every_animal(self):
+    # Equivalence Class: the table of animals in the README — one row for each animal of the cast, in the order of the cast
+    def test_readme_table_lists_the_cast_in_order(self):
         text = (ROOT / "README.md").read_text(encoding="utf-8")
-        for name in CAST:
-            with self.subTest(name=name):
-                self.assertIn(f"`{name}`", text)
+        table = text.split("## Animals\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual(TABLE_ROW.findall(table), list(CAST))
 
     # Equivalence Class: the README — it gives the address of a sprite file at a commit, for a program that downloads it
     def test_readme_gives_the_address_of_a_sprite_file(self):
