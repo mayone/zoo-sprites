@@ -3,10 +3,11 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import cache
 
-from camera import Shot, picture
-from canvas import Frame
+from camera import Picture, Shot, Spot, picture
+from canvas import Frame, frozen
 from characters import CAST, NEW_STYLE
-from solid import Solid, solid_of
+from palette import SHADOW, in_shade
+from solid import Solid, ground_shadow, solid_of
 from sprite import Character
 
 # An animal with depth is drawn from above, so it needs more room than the
@@ -106,36 +107,88 @@ def _solid(frame: Frame, faces_viewer: bool, thickest: float | None) -> Solid:
 
 
 @cache
-def _view(frame: Frame, faces_viewer: bool, thickest: float | None, at: int, shot: Shot) -> Frame:
-    return picture(_solid(frame, faces_viewer, thickest), at, shot)
+def _shadow(frames: tuple[Frame, ...], faces_viewer: bool, thickest: float | None) -> frozenset[Spot]:
+    return ground_shadow([_solid(frame, faces_viewer, thickest) for frame in frames])
+
+
+@cache
+def _view(
+    frame: Frame, faces_viewer: bool, thickest: float | None, at: int, shot: Shot, shadow: frozenset[Spot]
+) -> Picture:
+    return picture(_solid(frame, faces_viewer, thickest), at, shot, shadow)
+
+
+def pictures_of(name: str, character: Character) -> tuple[tuple[tuple[Picture, ...], ...], tuple[Picture, ...]]:
+    """The pictures of an animal with depth, from the frames of the flat animal and no other drawing: its walks, and its idle.
+
+    The frames of a drawing share the shadow of all of them on the ground. A
+    flyer is up in the air, and has no shadow.
+    """
+    thickest = THIN.get(name)
+    walk_pivot, idle_pivot = pivot(character.walk), pivot(character.idle)
+
+    def shadow(frames: tuple[Frame, ...], faces_viewer: bool) -> frozenset[Spot]:
+        return frozenset() if character.flies else _shadow(frames, faces_viewer, thickest)
+
+    def view(
+        frame: Frame, faces_viewer: bool, at: int, turn: tuple[float, float], under: frozenset[Spot]
+    ) -> Picture:
+        return _view(frame, faces_viewer, thickest, at, Shot(turn, PITCH, SIDE, AXIS, GROUND), under)
+
+    try:
+        if name not in NEW_STYLE:
+            walk_shadow, idle_shadow = shadow(character.walk, False), shadow(character.idle, False)
+            return (
+                (tuple(view(frame, False, walk_pivot, AS_DRAWN, walk_shadow) for frame in character.walk),),
+                tuple(view(frame, False, idle_pivot, AS_DRAWN, idle_shadow) for frame in character.idle),
+            )
+        side_shadow, front_shadow = shadow(character.walk, False), shadow(character.idle, True)
+        # The side drawing has the walk. The front drawing stands, so its directions repeat one picture
+        return (
+            tuple(
+                tuple(
+                    view(frame, False, walk_pivot, turn_of(direction, False), side_shadow)
+                    for frame in character.walk
+                )
+                if direction in FROM_THE_SIDE
+                else (view(character.idle[0], True, idle_pivot, turn_of(direction, True), front_shadow),)
+                * len(character.walk)
+                for direction in range(DIRECTIONS)
+            ),
+            tuple(view(frame, True, idle_pivot, turn_of(0, True), front_shadow) for frame in character.idle),
+        )
+    except ValueError as error:
+        raise ValueError(f"{name}: {error}") from error
 
 
 def turning_of(name: str, character: Character) -> Turning:
     """The frames of an animal with depth, from the frames of the flat animal and no other drawing."""
-    thickest = THIN.get(name)
-    walk_pivot, idle_pivot = pivot(character.walk), pivot(character.idle)
+    walk, idle = pictures_of(name, character)
+    return Turning(
+        walk=tuple(tuple(image.frame for image in direction) for direction in walk),
+        idle=tuple(image.frame for image in idle),
+    )
 
-    def view(frame: Frame, faces_viewer: bool, at: int, turn: tuple[float, float]) -> Frame:
-        return _view(frame, faces_viewer, thickest, at, Shot(turn, PITCH, SIDE, AXIS, GROUND))
 
-    try:
-        if name not in NEW_STYLE:
-            return Turning(
-                walk=(tuple(view(frame, False, walk_pivot, AS_DRAWN) for frame in character.walk),),
-                idle=tuple(view(frame, False, idle_pivot, AS_DRAWN) for frame in character.idle),
-            )
-        # The side drawing has the walk. The front drawing stands, so its directions repeat one picture
-        return Turning(
-            walk=tuple(
-                tuple(view(frame, False, walk_pivot, turn_of(direction, False)) for frame in character.walk)
-                if direction in FROM_THE_SIDE
-                else (view(character.idle[0], True, idle_pivot, turn_of(direction, True)),) * len(character.walk)
-                for direction in range(DIRECTIONS)
-            ),
-            idle=tuple(view(frame, True, idle_pivot, turn_of(0, True)) for frame in character.idle),
-        )
-    except ValueError as error:
-        raise ValueError(f"{name}: {error}") from error
+def lit(image: Picture) -> Frame:
+    """The frame of a picture in its light: its fills in shade in their shaded colors, and its shadow on the ground."""
+    grid = [list(row) for row in image.frame]
+    for x, y in image.shade:
+        color = grid[y][x]
+        if color is not None:
+            grid[y][x] = in_shade(color)
+    for x, y in image.shadow:
+        grid[y][x] = SHADOW
+    return frozen(grid)
+
+
+def shaded_of(name: str, character: Character) -> Turning:
+    """The frames of an animal with depth with its shade and its shadow, for a light page."""
+    walk, idle = pictures_of(name, character)
+    return Turning(
+        walk=tuple(tuple(lit(image) for image in direction) for direction in walk),
+        idle=tuple(lit(image) for image in idle),
+    )
 
 
 def strip(walk: Sequence[Sequence[Frame]]) -> tuple[Frame, ...]:
@@ -150,3 +203,4 @@ def strip(walk: Sequence[Sequence[Frame]]) -> tuple[Frame, ...]:
 
 
 TURNING_CAST: dict[str, Turning] = {name: turning_of(name, character) for name, character in CAST.items()}
+SHADED_CAST: dict[str, Turning] = {name: shaded_of(name, character) for name, character in CAST.items()}
