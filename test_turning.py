@@ -1,3 +1,4 @@
+import ast
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -25,10 +26,8 @@ from turning import (
 ROOT = Path(__file__).parent
 AS_DRAWN = (0.0, 1.0)
 HALF_TURN = (0.0, -1.0)
-# Functions whose last digit can differ from one computer or Python to the next
-NOT_THE_SAME_EVERYWHERE = (
-    "math.sin", "math.cos", "math.tan", "math.atan", "math.hypot", "math.pow", "math.exp", "math.log", "** 0.5",
-)
+# The names of math that give the same digits on every computer and Python
+SAME_EVERYWHERE = {"sqrt", "floor", "ceil", "inf"}
 
 
 def every_frame(turning):
@@ -45,6 +44,29 @@ def drawings(name):
     for frames, faces_viewer in ((character.walk, False), (character.idle, name in NEW_STYLE)):
         for frame in dict.fromkeys(frames):
             yield frames, frame, faces_viewer
+
+
+def arithmetic_that_can_differ(source):
+    """What in a module can give other digits on another computer or Python.
+
+    The parts of math that are not in SAME_EVERYWHERE, under any name; sum, pow
+    and round; and a power that is not a whole number that is written out.
+    """
+    found = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.ImportFrom) and node.module == "math":
+            found.append("from math import")
+        elif isinstance(node, ast.Import) and any(alias.name == "math" and alias.asname for alias in node.names):
+            found.append("import math as")
+        elif isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == "math":
+            if node.attr not in SAME_EVERYWHERE:
+                found.append(f"math.{node.attr}")
+        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in ("sum", "pow", "round"):
+            found.append(f"{node.func.id}()")
+        elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.Pow):
+            if not (isinstance(node.right, ast.Constant) and type(node.right.value) is int):
+                found.append("a power that is not a whole number")
+    return found
 
 
 class HeadingsTest(unittest.TestCase):
@@ -241,13 +263,34 @@ class StripTest(unittest.TestCase):
 
 
 class SourceTest(unittest.TestCase):
-    # Equivalence Class: the modules that draw the solids — no function whose result can differ between two computers, so that the files have the same bytes everywhere
+    # Equivalence Class: code whose result can differ between two computers or two Pythons — each kind is found
+    def test_arithmetic_that_can_differ_is_found(self):
+        samples = {
+            "y = math.hypot(x, x)": ["math.hypot"],
+            "y = math.sin(x)": ["math.sin"],
+            "from math import sin": ["from math import"],
+            "import math as m": ["import math as"],
+            "y = sum(values)": ["sum()"],
+            "y = pow(x, 2)": ["pow()"],
+            "y = round(x)": ["round()"],
+            "y = x ** 0.5": ["a power that is not a whole number"],
+            "y = x ** n": ["a power that is not a whole number"],
+        }
+        for source, expected in samples.items():
+            with self.subTest(source=source):
+                self.assertEqual(arithmetic_that_can_differ(source), expected)
+
+    # Equivalence Class: the arithmetic that every computer agrees on, next to a comment that names another function — nothing is found
+    def test_arithmetic_that_is_the_same_everywhere_is_not_found(self):
+        source = "import math\ny = math.floor(math.sqrt(x * x + n ** 2) / 2 - math.inf)  # not math.sin\n"
+
+        self.assertEqual(arithmetic_that_can_differ(source), [])
+
+    # Equivalence Class: the modules that draw the solids — only arithmetic that every computer agrees on, so that the files have the same bytes everywhere
     def test_modules_use_only_arithmetic_that_every_computer_agrees_on(self):
         for module in ("solid.py", "camera.py", "turning.py"):
-            text = (ROOT / module).read_text(encoding="utf-8")
-            for function in NOT_THE_SAME_EVERYWHERE:
-                with self.subTest(module=module, function=function):
-                    self.assertFalse(function in text, f"{module} uses {function}")
+            with self.subTest(module=module):
+                self.assertEqual(arithmetic_that_can_differ((ROOT / module).read_text(encoding="utf-8")), [])
 
 
 if __name__ == "__main__":
