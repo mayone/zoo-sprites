@@ -139,10 +139,20 @@ class TurningCastTest(unittest.TestCase):
     # Equivalence Class: the directions of a new animal — the three around the right walk as the side drawing does, and the others stand as the front drawing does
     def test_side_drawing_walks_and_front_drawing_stands(self):
         for name in NEW_STYLE:
+            character, thickest = CAST[name], THIN.get(name)
             for direction, walk in enumerate(TURNING_CAST[name].walk):
                 with self.subTest(name=name, direction=direction):
-                    different = len(set(CAST[name].walk)) if direction in (3, 4, 5) else 1
-                    self.assertEqual(len(set(walk)), different)
+                    if direction in (3, 4, 5):
+                        shot = Shot(turn_of(direction, False), PITCH, SIDE, AXIS, GROUND)
+                        expected = tuple(
+                            picture(solid_of(frame, False, thickest), pivot(character.walk), shot)
+                            for frame in character.walk
+                        )
+                    else:
+                        shot = Shot(turn_of(direction, True), PITCH, SIDE, AXIS, GROUND)
+                        front = picture(solid_of(character.idle[0], True, thickest), pivot(character.idle), shot)
+                        expected = (front,) * len(character.walk)
+                    self.assertEqual(walk, expected)
 
     # Equivalence Class: a new animal that walks toward the viewer — the picture of its first idle frame
     def test_walk_toward_the_viewer_is_the_first_idle_frame(self):
@@ -181,6 +191,17 @@ class TurningCastTest(unittest.TestCase):
                     solid_of(idle[0], True, THIN.get(name)), pivot(idle), Shot(HALF_TURN, PITCH, SIDE, AXIS, GROUND)
                 )
                 self.assertEqual(TURNING_CAST[name].walk[8][0], expected)
+
+    # Equivalence Class: a copied animal that walks — the side drawing of each walk frame as it is drawn, seen from 25 degrees above
+    def test_walk_of_a_copied_animal_is_its_side_drawing(self):
+        for name in COPIED:
+            walk = CAST[name].walk
+            for number, frame in enumerate(walk):
+                with self.subTest(name=name, number=number):
+                    expected = picture(
+                        solid_of(frame, False, THIN.get(name)), pivot(walk), Shot(AS_DRAWN, PITCH, SIDE, AXIS, GROUND)
+                    )
+                    self.assertEqual(TURNING_CAST[name].walk[0][number], expected)
 
     # Equivalence Class: a copied animal that rests — the side drawing of each idle frame as it is drawn, seen from 25 degrees above
     def test_idle_of_a_copied_animal_is_its_side_drawing(self):
