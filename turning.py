@@ -81,9 +81,23 @@ def turn_of(direction: int, faces_viewer: bool) -> tuple[float, float]:
 
 
 def pivot(frames: Sequence[Frame]) -> int:
-    """The column of the drawings that goes on the axis: the middle of all the columns that the frames draw."""
-    columns = [x for frame in frames for row in frame for x, pixel in enumerate(row) if pixel is not None]
-    return (min(columns) + max(columns) + 1) // 2
+    """The column of the drawings that goes on the axis: its left edge is nearest the middle of all their pixels.
+
+    A tail pulls the middle of the columns away from the body, and the middle
+    of the pixels much less. So the body stays in place when the animal turns
+    or stops, as the flat animal does, and a mirrored frame stands where the
+    frame stands.
+    """
+    # Whole numbers in a loop, because the test of the arithmetic allows no sum()
+    count = total = 0
+    for frame in frames:
+        for row in frame:
+            for x, pixel in enumerate(row):
+                if pixel is not None:
+                    count += 1
+                    total += x
+    # The middle of the pixels is total / count + 0.5, and the left edge nearest it is total // count + 1
+    return total // count + 1
 
 
 @cache

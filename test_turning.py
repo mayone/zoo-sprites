@@ -5,6 +5,7 @@ from unittest import mock
 
 from camera import Shot, picture
 from characters import CAST, COPIED, NEW_STYLE
+from looks import MAX_SHIFT, centroid_x
 from solid import solid_of
 from test_camera import placed
 from turning import (
@@ -105,10 +106,10 @@ class HeadingsTest(unittest.TestCase):
 
 
 class PivotTest(unittest.TestCase):
-    # Equivalence Class: the frames of a walk or an idle — the column in the middle of all the columns that they draw
-    def test_pivot_is_the_middle_of_the_drawn_columns(self):
-        self.assertEqual(pivot(CAST["lion"].walk), 15)
-        self.assertEqual(pivot(CAST["lion"].idle), 18)
+    # Equivalence Class: the frames of a walk or an idle — the column whose left edge is nearest the middle of all the pixels that they draw, which the tail of the lion pulls less than the middle of its columns
+    def test_pivot_is_the_middle_of_the_drawn_pixels(self):
+        self.assertEqual(pivot(CAST["lion"].walk), 16)
+        self.assertEqual(pivot(CAST["lion"].idle), 17)
 
 
 class TurningCastTest(unittest.TestCase):
@@ -213,6 +214,22 @@ class TurningCastTest(unittest.TestCase):
                         solid_of(frame, False, THIN.get(name)), pivot(idle), Shot(AS_DRAWN, PITCH, SIDE, AXIS, GROUND)
                     )
                     self.assertEqual(TURNING_CAST[name].idle[number], expected)
+
+    # Equivalence Class: an animal that stops after it walks to the right — its idle starts at most MAX_SHIFT pixels aside of its walk, as the flat animal does
+    def test_idle_starts_where_the_walk_to_the_right_stops(self):
+        for name, turning in TURNING_CAST.items():
+            with self.subTest(name=name):
+                to_the_right = turning.walk[4 if name in NEW_STYLE else 0]
+                self.assertLessEqual(abs(centroid_x(to_the_right[0]) - centroid_x(turning.idle[0])), MAX_SHIFT)
+
+    # Equivalence Class: a new animal that turns one direction at a time, as a program shows it when it starts or stops a walk — each step moves it at most MAX_SHIFT pixels aside
+    def test_each_step_of_a_turn_keeps_the_animal_in_place(self):
+        for name in NEW_STYLE:
+            walk = TURNING_CAST[name].walk
+            for direction in range(DIRECTIONS - 1):
+                with self.subTest(name=name, direction=direction):
+                    step = abs(centroid_x(walk[direction][0]) - centroid_x(walk[direction + 1][0]))
+                    self.assertLessEqual(step, MAX_SHIFT)
 
     # Equivalence Class: every different frame of every animal, as it is drawn, from eye level — the flat frame again, pixel for pixel
     def test_level_view_is_the_flat_frame(self):
