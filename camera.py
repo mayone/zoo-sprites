@@ -127,11 +127,13 @@ def _entry(sides: Iterable[tuple[float, float, float]]) -> float | None:
 
     A side is where the ray is along one direction at step 0, how far it goes
     there for each step, and where the voxel starts there. The voxel is 1 long.
+    A ray that does not move along a direction, and runs along the border
+    between two voxels there, is in the voxel that starts at the border.
     """
     enter, leave = math.inf, -math.inf
     for start, slope, low in sides:
         if slope == 0:
-            if not low < start < low + 1:
+            if not low <= start < low + 1:
                 return None
             continue
         first, second = (low - start) / slope, (low + 1 - start) / slope

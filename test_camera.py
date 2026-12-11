@@ -9,6 +9,7 @@ PITCH = (0.42261826174069944, 0.9063077870366499)
 LEVEL = (0.0, 1.0)
 AS_DRAWN = (0.0, 1.0)
 HALF_TURN = (0.0, -1.0)
+QUARTER_TURN = (1.0, 0.0)
 RIGHT_END_NEARER = (-0.7071067811865476, 0.7071067811865476)
 LETTERS = {None: ".", OUTLINE: "#", TAN: "t", BLUE: "b", YELLOW: "y"}
 SIDE = 40
@@ -57,6 +58,20 @@ class PictureTest(unittest.TestCase):
         frame = picture(solid_of(TWO, False), 16, shot(HALF_TURN, LEVEL))
 
         self.assertEqual(frame, placed(TWO, 16, mirrored=True))
+
+    # Equivalence Class: a solid after a quarter turn, where each ray runs along a border between two layers — its end shows, as wide as its layers
+    def test_quarter_turn_shows_the_end_of_the_solid(self):
+        frame = picture(solid_of(BLOCK, False), 16, shot(QUARTER_TURN, LEVEL))
+
+        self.assertEqual(rows(frame, (16, 22), (26, 32)), [
+            "..###..",
+            ".#ttt#.",
+            "#ttttt#",
+            "#ttttt#",
+            "#ttttt#",
+            ".#ttt#.",
+            "..###..",
+        ])
 
     # Equivalence Class: a block as it is drawn, from 25 degrees above — its top shows, and its near side goes below the ground
     def test_block_from_above(self):
