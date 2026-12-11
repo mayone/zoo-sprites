@@ -139,6 +139,38 @@ class TurningCastTest(unittest.TestCase):
                     )
                     self.assertEqual(TURNING_CAST[name].walk[4][number], expected)
 
+    # Equivalence Class: a new animal that rests — the front drawing of each idle frame toward the viewer, seen from 25 degrees above
+    def test_idle_of_a_new_animal_is_its_front_drawing_toward_the_viewer(self):
+        for name in NEW_STYLE:
+            idle = CAST[name].idle
+            for number, frame in enumerate(idle):
+                with self.subTest(name=name, number=number):
+                    expected = picture(
+                        solid_of(frame, True, THIN.get(name)), pivot(idle), Shot(AS_DRAWN, PITCH, SIDE, AXIS, GROUND)
+                    )
+                    self.assertEqual(TURNING_CAST[name].idle[number], expected)
+
+    # Equivalence Class: a new animal that walks away — the front drawing of its first idle frame after a half turn, so that its back shows
+    def test_walk_away_is_the_front_drawing_from_behind(self):
+        for name in NEW_STYLE:
+            with self.subTest(name=name):
+                idle = CAST[name].idle
+                expected = picture(
+                    solid_of(idle[0], True, THIN.get(name)), pivot(idle), Shot(HALF_TURN, PITCH, SIDE, AXIS, GROUND)
+                )
+                self.assertEqual(TURNING_CAST[name].walk[8][0], expected)
+
+    # Equivalence Class: a copied animal that rests — the side drawing of each idle frame as it is drawn, seen from 25 degrees above
+    def test_idle_of_a_copied_animal_is_its_side_drawing(self):
+        for name in COPIED:
+            idle = CAST[name].idle
+            for number, frame in enumerate(idle):
+                with self.subTest(name=name, number=number):
+                    expected = picture(
+                        solid_of(frame, False, THIN.get(name)), pivot(idle), Shot(AS_DRAWN, PITCH, SIDE, AXIS, GROUND)
+                    )
+                    self.assertEqual(TURNING_CAST[name].idle[number], expected)
+
     # Equivalence Class: every different frame of every animal, as it is drawn, from eye level — the flat frame again, pixel for pixel
     def test_level_view_is_the_flat_frame(self):
         for name in CAST:
