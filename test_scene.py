@@ -1,11 +1,13 @@
+import itertools
 import json
+import random
 import re
 import unittest
 from dataclasses import dataclass
 from xml.etree import ElementTree
 
 from canvas import Color, Frame, blank_frame, frozen, moved, paint, put, spans
-from scene import DARK_PAGE, DARK_TEXT, Group, Settings, blend, contrast, render_scene, scenes_module
+from scene import DARK_PAGE, DARK_TEXT, Group, Settings, blend, contrast, layers, outline, render_scene, scenes_module
 
 OUTLINE = (20, 20, 20)
 WHITE = (255, 255, 255)
@@ -50,6 +52,31 @@ CAST = {
 }
 SETTINGS = Settings(scale=3, opacity=0.6, speed=24, segment=24, contrast=3)
 GROUP = Group("alpha", walk=("white_block", "blue_block"), fly=("dot",))
+
+
+def filled(path: str) -> set[tuple[int, int]]:
+    """The pixels that a path of M, h, v and z paints with the nonzero rule: those around which it winds."""
+    edges = []
+    start = here = (0, 0)
+    for command, value in re.findall(r"([Mhvz])([-\d ]*)", path):
+        if command == "M":
+            start = here = tuple(int(part) for part in value.split())
+        elif command == "h":
+            here = (here[0] + int(value), here[1])
+        elif command == "v":
+            edges.append((here[0], here[1], here[1] + int(value)))
+            here = (here[0], here[1] + int(value))
+        else:
+            assert here[0] == start[0] or here[1] == start[1], f"z draws a slanted edge in {path}"
+            if here[0] == start[0]:
+                edges.append((here[0], here[1], start[1]))
+            here = start
+    return {
+        (column, row)
+        for row in range(min(min(top, bottom) for _, top, bottom in edges), max(max(top, bottom) for _, top, bottom in edges))
+        for column in range(max(x for x, _, _ in edges))
+        if sum(1 if bottom > top else -1 for x, top, bottom in edges if x > column and min(top, bottom) <= row < max(top, bottom))
+    }
 
 
 def dark_block(svg: str) -> str:
@@ -133,6 +160,73 @@ class RenderSceneTest(unittest.TestCase):
         for path in paths:
             places = re.findall(r"translate\(([^)]*)\)", path)
             self.assertEqual(places[0], places[-1])
+
+
+class OutlineTest(unittest.TestCase):
+    # Equivalence Class: one pixel — a loop of four edges, the last one drawn by z
+    def test_one_pixel_is_one_square(self):
+        self.assertEqual(outline({(3, 4)}), "M3 4h1v1h-1z")
+
+    # Equivalence Class: a part with a hole — the hole stays empty
+    def test_hole_stays_empty(self):
+        ring = {(x, y) for x in range(5) for y in range(5)} - {(2, 2), (2, 3)}
+
+        self.assertEqual(filled(outline(ring)), ring)
+
+    # Equivalence Class: pixels that touch at one corner, alone and inside a part — those pixels, and none of the two beside the corner
+    def test_pixels_that_touch_at_a_corner_are_painted_alone(self):
+        square = {(x, y) for x in range(4) for y in range(4)}
+        for pixels in ({(0, 0), (1, 1)}, {(1, 0), (0, 1)}, square - {(1, 1), (2, 2)}, square - {(2, 1), (1, 2)}):
+            with self.subTest(pixels=sorted(pixels)):
+                self.assertEqual(filled(outline(pixels)), pixels)
+
+    # Equivalence Class: random shapes with parts, holes and corners that touch — the path paints them pixel for pixel, with one move along each side of a loop
+    def test_random_shapes_paint_their_pixels(self):
+        dice = random.Random(7)
+        for _ in range(200):
+            pixels = {(x, y) for x in range(10) for y in range(10) if dice.random() < 0.5}
+            path = outline(pixels)
+            with self.subTest(pixels=sorted(pixels)):
+                self.assertEqual(filled(path), pixels)
+                self.assertNotRegex(path, r"h-?\d+h|v-?\d+v")
+
+
+class LayersTest(unittest.TestCase):
+    @staticmethod
+    def random_frames(count: int) -> list[tuple[int, ...]]:
+        dice = random.Random(11)
+        return [
+            tuple(dice.choice([0, 0, *range(1, colors + 1)]) for _ in range(64))
+            for colors in (dice.randint(1, 4) for _ in range(count))
+        ]
+
+    # Equivalence Class: random frames of 1 to 4 colors — the layers, painted in their order, give the frame, and the first one covers all of it
+    def test_layers_paint_the_frame(self):
+        for frame in self.random_frames(100):
+            drawn = layers(frame, 8)
+            painted = [0] * 64
+            for index, path in drawn:
+                for x, y in filled(path):
+                    painted[y * 8 + x] = index
+            with self.subTest(frame=frame):
+                self.assertEqual(tuple(painted), frame)
+                self.assertEqual(filled(drawn[0][1]), {(place % 8, place // 8) for place, index in enumerate(frame) if index})
+
+    # Equivalence Class: every other order of the colors of a frame — none gives shorter paths
+    def test_no_order_of_the_colors_is_shorter(self):
+        for frame in self.random_frames(30):
+            shortest = sum(len(path) for _, path in layers(frame, 8))
+            for order in itertools.permutations(sorted(set(frame) - {0})):
+                length = sum(
+                    len(outline((place % 8, place // 8) for place, index in enumerate(frame) if index in order[start:]))
+                    for start in range(len(order))
+                )
+                with self.subTest(frame=frame, order=order):
+                    self.assertLessEqual(shortest, length)
+
+    # Equivalence Class: a frame without a pixel — no layer
+    def test_empty_frame_has_no_layers(self):
+        self.assertEqual(layers((0,) * 4, 2), ())
 
 
 class ScenesModuleTest(unittest.TestCase):

@@ -3,9 +3,10 @@ import math
 import random
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from functools import cache
 from typing import Protocol
 
-from canvas import Color, Frame
+from canvas import Color, Frame, Point
 
 VIEW = (1600, 1000)
 LEGS = 6
@@ -54,6 +55,7 @@ class Shape:
     frames: tuple[Indexed, ...]
     walk: tuple[int, ...]
     idle: tuple[int, ...]
+    solid: bool = False
 
 
 def palette_of(sprite: Sprite) -> tuple[Color, ...]:
@@ -67,7 +69,9 @@ def indexed(frame: Frame, palette: Sequence[Color]) -> Indexed:
     return tuple(0 if pixel is None else numbers[pixel] for row in frame for pixel in row)
 
 
-def shape_of(name: str, side: int, walk: Sequence[Indexed], idle: Sequence[Indexed]) -> Shape:
+def shape_of(
+    name: str, side: int, walk: Sequence[Indexed], idle: Sequence[Indexed], solid: bool = False
+) -> Shape:
     frames = tuple(dict.fromkeys(tuple(walk) + tuple(idle)))
     return Shape(
         name=name,
@@ -75,6 +79,7 @@ def shape_of(name: str, side: int, walk: Sequence[Indexed], idle: Sequence[Index
         frames=frames,
         walk=tuple(frames.index(frame) for frame in walk),
         idle=tuple(frames.index(frame) for frame in idle),
+        solid=solid,
     )
 
 
@@ -100,14 +105,84 @@ def rectangles(frame: Indexed, side: int, index: int) -> list[tuple[int, int, in
     return sorted(done, key=lambda box: (box[1], box[0]))
 
 
+def outline(pixels: Iterable[Point]) -> str:
+    """The path of a set of pixels: loops around its parts and its holes, with the pixels on the right.
+
+    Each edge has the pixels on its right, so the nonzero fill rule paints the pixels and no hole, however
+    the loops join where two pixels touch at one corner. A loop starts at its top left corner, which is a
+    corner of the loop, and z draws its last edge.
+    """
+    inside = set(pixels)
+    ends: dict[Point, list[Point]] = {}
+    for x, y in sorted(inside, key=lambda point: (point[1], point[0])):
+        for start, end, beside in (
+            ((x, y), (x + 1, y), (x, y - 1)),
+            ((x + 1, y), (x + 1, y + 1), (x + 1, y)),
+            ((x + 1, y + 1), (x, y + 1), (x, y + 1)),
+            ((x, y + 1), (x, y), (x - 1, y)),
+        ):
+            if beside not in inside:
+                ends.setdefault(start, []).append(end)
+    loops = []
+    while ends:
+        start = min(ends, key=lambda point: (point[1], point[0]))
+        corners = [start]
+        here, heading = start, (0, 0)
+        while True:
+            end = ends[here].pop(0)
+            if not ends[here]:
+                del ends[here]
+            step = (end[0] - here[0], end[1] - here[1])
+            if step == heading:
+                corners[-1] = end
+            else:
+                corners.append(end)
+            here, heading = end, step
+            if here == start:
+                break
+        path = f"M{start[0]} {start[1]}"
+        for (x, y), (next_x, next_y) in zip(corners, corners[1:-1]):
+            path += f"h{next_x - x}" if next_y == y else f"v{next_y - y}"
+        loops.append(path + "z")
+    return "".join(loops)
+
+
+@cache
+def layers(frame: Indexed, side: int) -> tuple[tuple[int, str], ...]:
+    """The paths of a frame, each in one color, to paint in their order.
+
+    A path also covers the pixels of the colors after it, which paint over it, so that it needs fewer
+    corners. Of all orders of the colors, the one with the shortest paths comes back, and of two that are
+    as short the one with the lower color first.
+    """
+    pixels: dict[int, list[Point]] = {}
+    for place, index in enumerate(frame):
+        if index:
+            pixels.setdefault(index, []).append((place % side, place // side))
+
+    @cache
+    def shortest(left: frozenset[int]) -> tuple[int, tuple[tuple[int, str], ...]]:
+        path = outline(point for index in left for point in pixels[index])
+        if len(left) == 1:
+            return len(path), ((next(iter(left)), path),)
+        index = min(sorted(left), key=lambda each: shortest(left - {each})[0])
+        length, after = shortest(left - {index})
+        return len(path) + length, ((index, path), *after)
+
+    return shortest(frozenset(pixels))[1] if pixels else ()
+
+
 def frame_markup(shape: Shape, number: int) -> str:
     frame = shape.frames[number]
-    paths = "".join(
-        f'<path class="c{index}" d="'
-        + "".join(f"M{x} {y}h{w}v{h}h-{w}z" for x, y, w, h in rectangles(frame, shape.side, index))
-        + '"/>'
-        for index in sorted(set(frame) - {0})
-    )
+    if shape.solid:
+        # A frame of a solid is larger than a flat frame, and layers keep a 3D scene under the limit of the app
+        drawn = layers(frame, shape.side)
+    else:
+        drawn = tuple(
+            (index, "".join(f"M{x} {y}h{w}v{h}h-{w}z" for x, y, w, h in rectangles(frame, shape.side, index)))
+            for index in sorted(set(frame) - {0})
+        )
+    paths = "".join(f'<path class="c{index}" d="{path}"/>' for index, path in drawn)
     return f'<g id="{shape.name}-f{number}">{paths}</g>'
 
 
