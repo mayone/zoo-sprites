@@ -7,11 +7,13 @@ import tomllib
 from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
 
-from scene import Group, Settings, Sprite, render_scene, scenes_module
+from scene import Group, Settings, Sprite, Turns, render_scene, scenes_module
 
 MAX_SCENE_CHARACTERS = 100_000
 SETTING_DEFAULTS = {"scale": 3.0, "opacity": 0.6, "speed": 24.0, "segment": 24.0, "contrast": 3.0}
-GROUP_NAME = re.compile(r"[A-Za-z0-9_-]{1,64}")
+SOLID_ENDING = "-3d"
+GROUP_NAME = re.compile(r"[A-Za-z0-9_-]{1,61}")
+COMMAND_WORDS = ("off", "random", "2d", "3d")
 KINDS = ("walk", "fly")
 
 
@@ -50,7 +52,13 @@ def _setting(key: str, value: object) -> float:
 
 def _group(name: str, table: dict, names: Collection[str]) -> Group:
     if not GROUP_NAME.fullmatch(name):
-        raise ThemeError(f"[{name}]: a group name has letters, digits, _ and - only, at most 64 of them")
+        raise ThemeError(f"[{name}]: a group name has letters, digits, _ and - only, at most 61 of them")
+    if name.lower() in COMMAND_WORDS:
+        raise ThemeError(
+            f"[{name}]: a group cannot be named {', '.join(COMMAND_WORDS)}: /zoo takes these words as commands"
+        )
+    if name.endswith(SOLID_ENDING):
+        raise ThemeError(f"[{name}]: a group name cannot end with {SOLID_ENDING}: the 3D scene of a group ends so")
     unknown = sorted(set(table) - set(KINDS))
     if unknown:
         raise ThemeError(f"[{name}]: {', '.join(unknown)} is not walk or fly")
@@ -68,22 +76,30 @@ def _group(name: str, table: dict, names: Collection[str]) -> Group:
     return Group(name, walk=lists["walk"], fly=lists["fly"])
 
 
-def write_scenes(out: Path, cast: Mapping[str, Sprite], theme_path: Path) -> dict[str, int]:
+def write_scenes(
+    out: Path, cast: Mapping[str, Sprite], theme_path: Path, turning: Mapping[str, Turns] | None = None
+) -> dict[str, tuple[int, int]]:
     settings, groups = load_theme(theme_path, cast.keys())
     scenes = {group.name: render_scene(group, cast, settings) for group in groups}
-    for name, svg in scenes.items():
-        if len(svg) > MAX_SCENE_CHARACTERS:
-            raise ThemeError(
-                f"the {name} scene has {len(svg)} characters, more than {MAX_SCENE_CHARACTERS}: "
-                f"take characters out of [{name}]"
-            )
+    solid_scenes = {group.name: render_scene(group, cast, settings, turning) for group in groups}
+    for kind, each in (("", scenes), ("3D ", solid_scenes)):
+        for name, svg in each.items():
+            if len(svg) > MAX_SCENE_CHARACTERS:
+                raise ThemeError(
+                    f"the {kind}{name} scene has {len(svg)} characters, more than {MAX_SCENE_CHARACTERS}: "
+                    f"take characters out of [{name}]"
+                )
     temporary = out.with_name(out.name + ".tmp")
-    temporary.write_text(scenes_module(scenes), encoding="utf-8", newline="\n")
+    temporary.write_text(scenes_module(scenes, solid_scenes), encoding="utf-8", newline="\n")
     os.replace(temporary, out)
-    return {name: len(svg) for name, svg in scenes.items()}
+    return {name: (len(scenes[name]), len(solid_scenes[name])) for name in scenes}
 
 
-def main(argv: Sequence[str] | None = None, cast: Mapping[str, Sprite] | None = None) -> int:
+def main(
+    argv: Sequence[str] | None = None,
+    cast: Mapping[str, Sprite] | None = None,
+    turning: Mapping[str, Turns] | None = None,
+) -> int:
     here = Path(__file__).parent
     parser = argparse.ArgumentParser(description="Write the scenes of the Claude desktop background.")
     parser.add_argument("--theme", type=Path, default=here / "theme.toml")
@@ -91,15 +107,16 @@ def main(argv: Sequence[str] | None = None, cast: Mapping[str, Sprite] | None = 
     arguments = parser.parse_args(argv)
     if cast is None:
         from characters import CAST
+        from turning import TURNING_CAST
 
-        cast = CAST
+        cast, turning = CAST, TURNING_CAST
     try:
-        sizes = write_scenes(arguments.out, cast, arguments.theme)
+        sizes = write_scenes(arguments.out, cast, arguments.theme, turning)
     except ThemeError as error:
         print(f"theme: {error}", file=sys.stderr)
         return 1
-    for name, size in sizes.items():
-        print(f"{name}: {size} characters")
+    for name, (flat, solid) in sizes.items():
+        print(f"{name}: {flat} characters, {solid} in 3D")
     return 0
 
 

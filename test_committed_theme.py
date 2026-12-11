@@ -15,10 +15,11 @@ class CommittedThemeTest(unittest.TestCase):
     # Equivalence Class: the file in the repository — scenes.js has the text theme.py writes for the cast and theme.toml
     def test_committed_scenes_are_current(self):
         from characters import CAST
+        from turning import TURNING_CAST
 
         with tempfile.TemporaryDirectory() as directory:
             fresh = Path(directory) / "scenes.js"
-            write_scenes(fresh, CAST, ROOT / "theme.toml")
+            write_scenes(fresh, CAST, ROOT / "theme.toml", TURNING_CAST)
 
             self.assertEqual(SCENES.read_text(encoding="utf-8"), fresh.read_text(encoding="utf-8"))
 

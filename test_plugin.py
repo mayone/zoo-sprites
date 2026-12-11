@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 from scene import Group, render_scene, scenes_module
-from test_scene import CAST, SETTINGS
+from test_scene import CAST, SETTINGS, TURNING
 
 PLUGIN = Path(__file__).parent / "plugin" / "zoo-theme"
 FIXTURE_GROUPS = (
@@ -18,7 +18,8 @@ def copy_with_fixture_scenes(directory: Path) -> Path:
     copy = directory / "zoo-theme"
     shutil.copytree(PLUGIN, copy, ignore=shutil.ignore_patterns("scenes.js"))
     scenes = {group.name: render_scene(group, CAST, SETTINGS) for group in FIXTURE_GROUPS}
-    (copy / "hooks" / "scenes.js").write_text(scenes_module(scenes), encoding="utf-8")
+    solid = {group.name: render_scene(group, CAST, SETTINGS, TURNING) for group in FIXTURE_GROUPS}
+    (copy / "hooks" / "scenes.js").write_text(scenes_module(scenes, solid), encoding="utf-8")
     return copy
 
 
