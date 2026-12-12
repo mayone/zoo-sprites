@@ -12,9 +12,10 @@ from sprite import Character
 # An animal with depth is drawn from above, so it needs more room than the
 # flat one: its near end goes below the ground, and its far end above its flat
 # place. In a cell, the axis of its turn is on the left edge of the column
-# AXIS, and the ground on the top edge of the row GROUND.
+# AXIS, and the ground on the top edge of the row GROUND. A program that shows
+# the frames mirrors a cell around its middle, so the axis is there.
 SIDE = 40
-AXIS = 20
+AXIS = SIDE // 2
 GROUND = 33
 # The directions of a walk, at equal steps in the picture: 0 comes toward the
 # viewer, 4 goes to the right, and 8 goes away. A program that shows the frames
