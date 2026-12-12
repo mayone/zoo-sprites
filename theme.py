@@ -77,11 +77,15 @@ def _group(name: str, table: dict, names: Collection[str]) -> Group:
 
 
 def write_scenes(
-    out: Path, cast: Mapping[str, Sprite], theme_path: Path, turning: Mapping[str, Turns] | None = None
+    out: Path,
+    cast: Mapping[str, Sprite],
+    theme_path: Path,
+    turning: Mapping[str, Turns] | None = None,
+    shaded: Mapping[str, Turns] | None = None,
 ) -> dict[str, tuple[int, int]]:
     settings, groups = load_theme(theme_path, cast.keys())
     scenes = {group.name: render_scene(group, cast, settings) for group in groups}
-    solid_scenes = {group.name: render_scene(group, cast, settings, turning) for group in groups}
+    solid_scenes = {group.name: render_scene(group, cast, settings, turning, shaded) for group in groups}
     for kind, each in (("", scenes), ("3D ", solid_scenes)):
         for name, svg in each.items():
             if len(svg) > MAX_SCENE_CHARACTERS:
@@ -99,6 +103,7 @@ def main(
     argv: Sequence[str] | None = None,
     cast: Mapping[str, Sprite] | None = None,
     turning: Mapping[str, Turns] | None = None,
+    shaded: Mapping[str, Turns] | None = None,
 ) -> int:
     here = Path(__file__).parent
     parser = argparse.ArgumentParser(description="Write the scenes of the Claude desktop background.")
@@ -107,11 +112,11 @@ def main(
     arguments = parser.parse_args(argv)
     if cast is None:
         from characters import CAST
-        from turning import TURNING_CAST
+        from turning import SHADED_CAST, TURNING_CAST
 
-        cast, turning = CAST, TURNING_CAST
+        cast, turning, shaded = CAST, TURNING_CAST, SHADED_CAST
     try:
-        sizes = write_scenes(arguments.out, cast, arguments.theme, turning)
+        sizes = write_scenes(arguments.out, cast, arguments.theme, turning, shaded)
     except ThemeError as error:
         print(f"theme: {error}", file=sys.stderr)
         return 1

@@ -1,5 +1,5 @@
 import math
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 
 from canvas import Color, Frame, Point, ring
@@ -7,6 +7,9 @@ from palette import OUTLINE
 
 BODY, BARE, STRAY = "body", "bare", "stray"
 NEIGHBORS = ((1, 0), (-1, 0), (0, 1), (0, -1))
+# How far the shadow on the ground reaches past the solids of a drawing, in
+# columns and in layers
+SHADOW_MARGIN = 1
 
 
 @dataclass(frozen=True)
@@ -84,3 +87,24 @@ def _far_colors(frame: Frame, body: Collection[Point]) -> dict[Point, Color]:
             near_x, near_y = min(rim, key=lambda point: (point[0] - x) ** 2 + (point[1] - y) ** 2)
             colors[(x, y)] = frame[near_y][near_x]
     return colors
+
+
+def ground_shadow(solids: Sequence[Solid]) -> frozenset[tuple[int, int]]:
+    """Where the shadow of a drawing lies on the ground: an ellipse of spots, each a column of the drawing and a layer.
+
+    The light comes from above, so the shadow lies under the drawing: the
+    ellipse goes around the columns and the layers of all of its solids, and
+    SHADOW_MARGIN past them. The frames of a walk share one shadow, so that it
+    stays still while the animal walks.
+    """
+    columns = [x for solid in solids for x, _ in solid]
+    deepest = max(column.layers for solid in solids for column in solid.values())
+    middle = (min(columns) + max(columns) + 1) / 2
+    across = (max(columns) + 1 - min(columns)) / 2 + SHADOW_MARGIN
+    deep = deepest + 0.5 + SHADOW_MARGIN
+    return frozenset(
+        (x, z)
+        for x in range(math.floor(middle - across), math.ceil(middle + across))
+        for z in range(math.floor(-deep), math.ceil(deep) + 1)
+        if ((x + 0.5 - middle) / across) ** 2 + (z / deep) ** 2 <= 1
+    )

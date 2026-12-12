@@ -8,13 +8,15 @@ import draw
 from canvas import SIDE
 from characters import CAST, COPIED, NEW_STYLE
 from test_gif import read_gif
-from turning import TURNING_CAST, strip
+from turning import SHADED_CAST, TURNING_CAST, strip
 
 ROOT = Path(__file__).parent
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 PREVIEW = Path("preview.png")
 PREVIEW_3D = Path("preview3d.png")
+PREVIEW_3D_SHADED = Path("preview3d-shaded.png")
 BACKGROUND = (128, 128, 128)
+LIGHT_PAGE = (246, 241, 231)
 SCALE = 4
 
 
@@ -55,18 +57,19 @@ class RenderTest(unittest.TestCase):
         cls.out = Path(cls.enterClassContext(tempfile.TemporaryDirectory()))
         draw.render(cls.out)
 
-    # Equivalence Class: a render into an empty directory — walk.gif and idle.gif for each character of the cast, flat and with depth, and the two previews
-    def test_every_character_gets_four_gifs_and_the_previews(self):
+    # Equivalence Class: a render into an empty directory — walk.gif and idle.gif for each character of the cast, flat, with depth, and with depth and shadows, and the three previews
+    def test_every_character_gets_six_gifs_and_the_previews(self):
         expected = sorted(
-            [PREVIEW, PREVIEW_3D]
+            [PREVIEW, PREVIEW_3D, PREVIEW_3D_SHADED]
             + [
                 Path(folder, name, f"{kind}.gif")
-                for folder in ("sprites", "sprites3d")
+                for folder in ("sprites", "sprites3d", "sprites3d-shaded")
                 for name in CAST
                 for kind in ("walk", "idle")
             ]
         )
 
+        self.assertEqual(len(expected), 3 * 2 * len(CAST) + 3)
         self.assertEqual(files_under(self.out), expected)
 
     # Equivalence Class: each written GIF — the frames of its character, 32 by 32, no interlace, 12 centiseconds a frame
@@ -103,6 +106,38 @@ class RenderTest(unittest.TestCase):
                     self.assertEqual((decoded.width, decoded.height), (40, 40))
                     self.assertEqual(set(decoded.interlaced), {False})
                     self.assertEqual(set(decoded.delays), {12})
+
+    # Equivalence Class: the GIFs with shadows of each animal — the format of its 3D GIFs, with its frames with shadows: a strip of the nine directions for a new animal, and one cell for a copied one
+    def test_shaded_gifs_hold_the_frames_with_shadows(self):
+        for name, shaded in SHADED_CAST.items():
+            walk = strip(shaded.walk) if name in NEW_STYLE else shaded.walk[0]
+            for kind, frames, size in (("walk", walk, (40 * len(shaded.walk), 40)), ("idle", shaded.idle, (40, 40))):
+                with self.subTest(name=name, kind=kind):
+                    decoded = read_gif((self.out / "sprites3d-shaded" / name / f"{kind}.gif").read_bytes())
+                    self.assertEqual(decoded.frames, list(frames))
+                    self.assertEqual((decoded.width, decoded.height), size)
+                    self.assertEqual(set(decoded.interlaced), {False})
+                    self.assertEqual(set(decoded.delays), {12})
+                    self.assertNotEqual(
+                        (self.out / "sprites3d-shaded" / name / f"{kind}.gif").read_bytes(),
+                        (self.out / "sprites3d" / name / f"{kind}.gif").read_bytes(),
+                    )
+
+    # Equivalence Class: the preview with shadows — the layout of the 3D preview, on the color of a light page, where a shadow shows
+    def test_shaded_preview_shows_each_animal_on_a_light_page(self):
+        image = read_png((self.out / PREVIEW_3D_SHADED).read_bytes())
+
+        self.assertEqual((len(image[0]), len(image)), (9 * 40 * SCALE, len(CAST) * 40 * SCALE))
+        for row, shaded in enumerate(SHADED_CAST.values()):
+            for column in range(9):
+                for y in range(40):
+                    for x in range(40):
+                        pixel = shaded.walk[column][1][y][x] if column < len(shaded.walk) else None
+                        left = (column * 40 + x) * SCALE
+                        top = (row * 40 + y) * SCALE
+                        expected = LIGHT_PAGE if pixel is None else pixel
+                        if image[top][left] != expected or image[top + SCALE - 1][left + SCALE - 1] != expected:
+                            self.fail(f"animal {row}, direction {column}, pixel {(x, y)} is not {expected}")
 
     # Equivalence Class: the 3D preview — a row for each animal, its second walk frame in each of its directions, each pixel four times as large on gray
     def test_preview_3d_shows_each_animal_in_each_direction(self):
@@ -154,7 +189,7 @@ class RenderTest(unittest.TestCase):
             with self.subTest(path=str(path)):
                 committed = (ROOT / path).read_bytes()
                 fresh = (self.out / path).read_bytes()
-                if path in (PREVIEW, PREVIEW_3D):
+                if path in (PREVIEW, PREVIEW_3D, PREVIEW_3D_SHADED):
                     same_pixels = read_png(committed) == read_png(fresh)
                     self.assertTrue(same_pixels, f"{path} does not show what draw.py draws")
                 else:
@@ -167,6 +202,10 @@ class RenderTest(unittest.TestCase):
     # Equivalence Class: the sprites3d folder of the repository — one folder for each character of the cast and no other
     def test_sprites3d_folder_holds_only_the_cast(self):
         self.assertEqual(sorted(path.name for path in (ROOT / "sprites3d").iterdir()), sorted(CAST))
+
+    # Equivalence Class: the sprites3d-shaded folder of the repository — one folder for each character of the cast and no other
+    def test_sprites3d_shaded_folder_holds_only_the_cast(self):
+        self.assertEqual(sorted(path.name for path in (ROOT / "sprites3d-shaded").iterdir()), sorted(CAST))
 
 
 if __name__ == "__main__":
