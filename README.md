@@ -83,7 +83,7 @@ python3 -B -m unittest discover -p 'test_*.py'
 
 ## Use in Ghostty
 
-The files fit the sprite background of Ghostty in [mayone/dotfiles](https://github.com/mayone/dotfiles): a generator there turns the walk and idle GIF files of each sprite into a shader that draws the sprites behind the text. It accepts a square GIF whose side is a multiple of 8 and at most 96 pixels, without interlace, with at most 64 frames, and with at most 15 colors in the walk and idle files of a sprite together. `ghostty/zoo_shader.py` of the dotfiles pins a commit of this repository in its `COMMIT`.
+The files fit the sprite background of Ghostty in [mayone/dotfiles](https://github.com/mayone/dotfiles): a generator there turns the walk and idle GIF files of each sprite into a shader that draws the sprites behind the text. It accepts the flat files and the 3D files. Each frame of a GIF holds square cells side by side: one in an idle file, and one for each direction in a walk file, at most 16. The side of a cell is a multiple of 8 and at most 96 pixels, the same in both files of a sprite. A GIF has no interlace and at most 64 frames, a walk has at most 64 frames in all its directions together, and the walk and idle files of a sprite have at most 15 colors together. `ghostty/zoo_shader.py` of the dotfiles uses the flat files of a commit of this repository, which it pins in its `COMMIT`.
 
 A program can download the files of one commit over HTTPS, without a GitHub login:
 
