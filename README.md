@@ -94,7 +94,7 @@ https://raw.githubusercontent.com/mayone/zoo-sprites/<commit>/sprites/<name>/idl
 
 ## Claude desktop app
 
-`plugin/zoo-theme` is a Claude Code mod: the animals walk and fly behind the conversation in the Code tab of the Claude desktop app, on a cream page in light mode and a dark one in dark mode. In dark mode their colors get darker, so that the text keeps a contrast of 3 to 1.
+`plugin/zoo-theme` is a Claude Code mod: the animals walk and fly behind the conversation in the Code tab of the Claude desktop app, on a cream page in light mode and a dark one in dark mode. In dark mode their colors get darker, so that the text keeps a contrast of 3 to 1. The background is flat or in 3D: `/zoo 3d` and `/zoo 2d` switch between the two.
 
 It shows in local sessions of the Code tab on Windows and macOS. A WSL session loads no plugins. It needs Claude Code 2.1.324 or later in the Code tab: `/status` there shows the version.
 
@@ -130,10 +130,16 @@ Each new session shows a random area of `theme.toml`. `/zoo` in the Code tab cha
 
 | Command | What it does |
 | --- | --- |
-| `/zoo` | Shows the choice and the areas |
+| `/zoo` | Shows the choice, 2D or 3D, and the areas |
 | `/zoo <area>` | Shows that area now and in new sessions |
 | `/zoo random` | Shows a random area in each new session |
+| `/zoo 3d` | Shows the area in 3D, now and in new sessions |
+| `/zoo 2d` | Shows the area flat again, now and in new sessions |
 | `/zoo off` | Turns the background off, now and in new sessions |
+
+In 3D, the animals are the [3D sprites](#3d-sprites): an animal that walks faces where it goes, and an animal that rests faces you. A walk takes the nearest of the nine directions, and the animal turns in one step. `bunny`, `bird`, and `butterfly` have one view, so they turn as in 2D, by a mirror. A new install shows the flat background until `/zoo 3d`.
+
+An area name in `theme.toml` has at most 61 letters, digits, `_` and `-`. It does not end with `-3d`, because the 3D scene of an area has the name of the area and that ending. It is not `off`, `random`, `2d`, or `3d` either: `/zoo` takes these words as commands, in any case.
 
 ### Update and remove
 

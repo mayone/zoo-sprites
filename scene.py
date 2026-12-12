@@ -3,9 +3,10 @@ import math
 import random
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from functools import cache
 from typing import Protocol
 
-from canvas import Color, Frame
+from canvas import Color, Frame, Point
 
 VIEW = (1600, 1000)
 LEGS = 6
@@ -19,6 +20,16 @@ LONGEST_WALK_SHARE = 0.9
 LIGHT_PAGE = (246, 241, 231)
 DARK_PAGE = (16, 18, 22)
 DARK_TEXT = (230, 237, 243)
+BORDERS = (
+    (0.19509032201612825, 0.9807852804032304),
+    (0.5555702330196022, 0.8314696123025452),
+    (0.8314696123025452, 0.5555702330196022),
+    (0.9807852804032304, 0.19509032201612825),
+    (0.9807852804032304, -0.19509032201612825),
+    (0.8314696123025452, -0.5555702330196022),
+    (0.5555702330196022, -0.8314696123025452),
+    (0.19509032201612825, -0.9807852804032304),
+)
 
 Indexed = tuple[int, ...]
 
@@ -26,6 +37,14 @@ Indexed = tuple[int, ...]
 class Sprite(Protocol):
     @property
     def walk(self) -> tuple[Frame, ...]: ...
+
+    @property
+    def idle(self) -> tuple[Frame, ...]: ...
+
+
+class Turns(Protocol):
+    @property
+    def walk(self) -> tuple[tuple[Frame, ...], ...]: ...
 
     @property
     def idle(self) -> tuple[Frame, ...]: ...
@@ -54,12 +73,8 @@ class Shape:
     frames: tuple[Indexed, ...]
     walk: tuple[int, ...]
     idle: tuple[int, ...]
-
-
-def palette_of(sprite: Sprite) -> tuple[Color, ...]:
-    return tuple(dict.fromkeys(
-        pixel for frame in sprite.walk + sprite.idle for row in frame for pixel in row if pixel is not None
-    ))
+    turns: tuple[tuple[int, ...], ...] = ()
+    solid: bool = False
 
 
 def indexed(frame: Frame, palette: Sequence[Color]) -> Indexed:
@@ -67,7 +82,9 @@ def indexed(frame: Frame, palette: Sequence[Color]) -> Indexed:
     return tuple(0 if pixel is None else numbers[pixel] for row in frame for pixel in row)
 
 
-def shape_of(name: str, side: int, walk: Sequence[Indexed], idle: Sequence[Indexed]) -> Shape:
+def shape_of(
+    name: str, side: int, walk: Sequence[Indexed], idle: Sequence[Indexed], solid: bool = False
+) -> Shape:
     frames = tuple(dict.fromkeys(tuple(walk) + tuple(idle)))
     return Shape(
         name=name,
@@ -75,6 +92,21 @@ def shape_of(name: str, side: int, walk: Sequence[Indexed], idle: Sequence[Index
         frames=frames,
         walk=tuple(frames.index(frame) for frame in walk),
         idle=tuple(frames.index(frame) for frame in idle),
+        solid=solid,
+    )
+
+
+def turning_shape_of(name: str, side: int, walks: Sequence[Sequence[Indexed]], idle: Sequence[Indexed]) -> Shape:
+    frames = tuple(dict.fromkeys([frame for walk in walks for frame in walk] + list(idle)))
+    turns = tuple(tuple(frames.index(frame) for frame in walk) for walk in walks)
+    return Shape(
+        name=name,
+        side=side,
+        frames=frames,
+        walk=turns[0],
+        idle=tuple(frames.index(frame) for frame in idle),
+        turns=turns,
+        solid=True,
     )
 
 
@@ -100,14 +132,84 @@ def rectangles(frame: Indexed, side: int, index: int) -> list[tuple[int, int, in
     return sorted(done, key=lambda box: (box[1], box[0]))
 
 
+def outline(pixels: Iterable[Point]) -> str:
+    """The path of a set of pixels: loops around its parts and its holes, with the pixels on the right.
+
+    Each edge has the pixels on its right, so the nonzero fill rule paints the pixels and no hole, however
+    the loops join where two pixels touch at one corner. A loop starts at its top left corner, which is a
+    corner of the loop, and z draws its last edge.
+    """
+    inside = set(pixels)
+    ends: dict[Point, list[Point]] = {}
+    for x, y in sorted(inside, key=lambda point: (point[1], point[0])):
+        for start, end, beside in (
+            ((x, y), (x + 1, y), (x, y - 1)),
+            ((x + 1, y), (x + 1, y + 1), (x + 1, y)),
+            ((x + 1, y + 1), (x, y + 1), (x, y + 1)),
+            ((x, y + 1), (x, y), (x - 1, y)),
+        ):
+            if beside not in inside:
+                ends.setdefault(start, []).append(end)
+    loops = []
+    while ends:
+        start = min(ends, key=lambda point: (point[1], point[0]))
+        corners = [start]
+        here, heading = start, (0, 0)
+        while True:
+            end = ends[here].pop(0)
+            if not ends[here]:
+                del ends[here]
+            step = (end[0] - here[0], end[1] - here[1])
+            if step == heading:
+                corners[-1] = end
+            else:
+                corners.append(end)
+            here, heading = end, step
+            if here == start:
+                break
+        path = f"M{start[0]} {start[1]}"
+        for (x, y), (next_x, next_y) in zip(corners, corners[1:-1]):
+            path += f"h{next_x - x}" if next_y == y else f"v{next_y - y}"
+        loops.append(path + "z")
+    return "".join(loops)
+
+
+@cache
+def layers(frame: Indexed, side: int) -> tuple[tuple[int, str], ...]:
+    """The paths of a frame, each in one color, to paint in their order.
+
+    A path also covers the pixels of the colors after it, which paint over it, so that it needs fewer
+    corners. Of all orders of the colors, the one with the shortest paths comes back, and of two that are
+    as short the one with the lower color first.
+    """
+    pixels: dict[int, list[Point]] = {}
+    for place, index in enumerate(frame):
+        if index:
+            pixels.setdefault(index, []).append((place % side, place // side))
+
+    @cache
+    def shortest(left: frozenset[int]) -> tuple[int, tuple[tuple[int, str], ...]]:
+        path = outline(point for index in left for point in pixels[index])
+        if len(left) == 1:
+            return len(path), ((next(iter(left)), path),)
+        index = min(sorted(left), key=lambda each: shortest(left - {each})[0])
+        length, after = shortest(left - {index})
+        return len(path) + length, ((index, path), *after)
+
+    return shortest(frozenset(pixels))[1] if pixels else ()
+
+
 def frame_markup(shape: Shape, number: int) -> str:
     frame = shape.frames[number]
-    paths = "".join(
-        f'<path class="c{index}" d="'
-        + "".join(f"M{x} {y}h{w}v{h}h-{w}z" for x, y, w, h in rectangles(frame, shape.side, index))
-        + '"/>'
-        for index in sorted(set(frame) - {0})
-    )
+    if shape.solid:
+        # A frame of a solid is larger than a flat frame, and layers keep a 3D scene under the limit of the app
+        drawn = layers(frame, shape.side)
+    else:
+        drawn = tuple(
+            (index, "".join(f"M{x} {y}h{w}v{h}h-{w}z" for x, y, w, h in rectangles(frame, shape.side, index)))
+            for index in sorted(set(frame) - {0})
+        )
+    paths = "".join(f'<path class="c{index}" d="{path}"/>' for index, path in drawn)
     return f'<g id="{shape.name}-f{number}">{paths}</g>'
 
 
@@ -169,11 +271,20 @@ def frame_keyframes(name: str, order: Sequence[int], wanted: int) -> str:
     return f"@keyframes {name}{{{''.join(stops)}}}"
 
 
-def frame_uses(shape: Shape, kind: str, order: Sequence[int], styles: dict[str, str]) -> str:
+def frame_uses(
+    shape: Shape,
+    kind: str,
+    order: Sequence[int],
+    styles: dict[str, str],
+    used: set[tuple[str, int]],
+    by_place: bool = False,
+) -> str:
     uses = []
+    used.update((shape.name, wanted) for wanted in order)
     for wanted in dict.fromkeys(order):
         rest = "" if wanted == order[0] else ' visibility="hidden"'
-        name = f"{shape.name}-{kind}{wanted}"
+        places = "".join(str(place) for place, frame in enumerate(order) if frame == wanted)
+        name = f"{shape.name}-{kind}{places if by_place else wanted}"
         if len(set(order)) > 1:
             seconds = number(len(order) / FRAMES_PER_SECOND)
             styles[name] = (
@@ -188,6 +299,11 @@ def css_name(name: str) -> str:
     return name.replace("_", "-")
 
 
+def direction_toward(across: float, down: float) -> tuple[int, bool]:
+    passed = sum(abs(across) * cosine - down * sine > 0 for sine, cosine in BORDERS)
+    return passed, across < 0
+
+
 def sprite_markup(
     position: int,
     name: str,
@@ -196,6 +312,7 @@ def sprite_markup(
     settings: Settings,
     dice: random.Random,
     styles: dict[str, str],
+    used: set[tuple[str, int]],
 ) -> str:
     size = shape.side * settings.scale
     margin = HOVER_PIXELS * settings.scale if flies else 0
@@ -206,6 +323,7 @@ def sprite_markup(
     segment = settings.segment * (SHORTEST_SEGMENT_FACTOR + SEGMENT_FACTOR_SPREAD * dice.random())
     speed = settings.speed * settings.scale * (FLY_SPEED_FACTOR if flies else 1)
     path, facing, walking, resting = [], [], [], []
+    toward: dict[int, list[str]] = {}
     for leg, (start, end) in enumerate(zip(points, points[1:])):
         walk_share = min(math.dist(start, end) / (speed * segment), LONGEST_WALK_SHARE)
         begins = share(leg / LEGS)
@@ -216,21 +334,40 @@ def sprite_markup(
         facing.append(f"{begins}{{transform:{turned}}}")
         walking.append(f"{begins}{{opacity:1}}{arrives}{{opacity:0}}")
         resting.append(f"{begins}{{opacity:0}}{arrives}{{opacity:1}}")
+        direction, _ = direction_toward(end[0] - start[0], end[1] - start[1])
+        toward.setdefault(direction, []).append(walking[-1])
     path.append(f"100%{{transform:translate({number(points[0][0])}px,{number(points[0][1])}px)}}")
     seconds = number(segment * LEGS)
     offset = number(-dice.uniform(0, segment * LEGS))
+    if shape.turns:
+        walks = [
+            (f"d{direction}", stops if stops[0].startswith("0%") else ["0%{opacity:0}", *stops], "step-end")
+            for direction, stops in sorted(toward.items())
+        ]
+    else:
+        walks = [("walk", walking, "step-end")]
     for track, stops, easing in (
-        ("path", path, "linear"), ("turn", facing, "step-end"), ("walk", walking, "step-end"), ("rest", resting, "step-end"),
+        ("path", path, "linear"), ("turn", facing, "step-end"), *walks, ("rest", resting, "step-end"),
     ):
         key = f"s{position}-{track}"
         styles[key] = (
             f"@keyframes k-{key}{{{''.join(stops)}}}"
             f".{key}{{animation:k-{key} {seconds}s {easing} {offset}s infinite}}"
         )
+    if shape.turns:
+        walking_frames = "".join(
+            f'<g class="s{position}-d{direction}" opacity="0">'
+            f'{frame_uses(shape, "t", shape.turns[direction], styles, used, by_place=True)}</g>'
+            for direction in sorted(toward)
+        )
+    else:
+        walking_frames = (
+            f'<g class="s{position}-walk" opacity="0">{frame_uses(shape, "w", shape.walk, styles, used)}</g>'
+        )
     body = (
         f'<g class="s{position}-turn"><g transform="scale({number(settings.scale)})">'
-        f'<g class="s{position}-walk" opacity="0">{frame_uses(shape, "w", shape.walk, styles)}</g>'
-        f'<g class="s{position}-rest">{frame_uses(shape, "i", shape.idle, styles)}</g>'
+        f"{walking_frames}"
+        f'<g class="s{position}-rest">{frame_uses(shape, "i", shape.idle, styles, used)}</g>'
         "</g></g>"
     )
     if flies:
@@ -239,22 +376,38 @@ def sprite_markup(
     return f'<g class="s{position}-path p-{css_name(name)}" transform="{home}">{body}</g>'
 
 
-def render_scene(group: Group, cast: Mapping[str, Sprite], settings: Settings) -> str:
+def render_scene(
+    group: Group, cast: Mapping[str, Sprite], settings: Settings, turning: Mapping[str, Turns] | None = None
+) -> str:
+    turning = turning or {}
     names = group.walk + group.fly
-    palettes = {name: palette_of(cast[name]) for name in dict.fromkeys(names)}
+    palettes: dict[str, tuple[Color, ...]] = {}
     shapes: dict[str, Shape] = {}
-    by_pixels: dict[tuple[tuple[Indexed, ...], tuple[Indexed, ...]], Shape] = {}
-    for name, palette in palettes.items():
-        sprite = cast[name]
-        walk = tuple(indexed(frame, palette) for frame in sprite.walk)
-        idle = tuple(indexed(frame, palette) for frame in sprite.idle)
-        shapes[name] = by_pixels.setdefault(
-            (walk, idle), shape_of(f"x-{css_name(name)}", len(sprite.walk[0]), walk, idle)
-        )
+    by_pixels: dict[tuple, Shape] = {}
+    for name in dict.fromkeys(names):
+        if name in turning:
+            walks, still = turning[name].walk, turning[name].idle
+        else:
+            walks, still = (cast[name].walk,), cast[name].idle
+        palette = tuple(dict.fromkeys(
+            pixel for frame in [*(frame for walk in walks for frame in walk), *still]
+            for row in frame for pixel in row if pixel is not None
+        ))
+        palettes[name] = palette
+        indexed_walks = tuple(tuple(indexed(frame, palette) for frame in walk) for walk in walks)
+        idle = tuple(indexed(frame, palette) for frame in still)
+        label, side = f"x-{css_name(name)}", len(still[0])
+        # A sprite with depth and one view walks to the right, and the mirror turns it, as it turns a flat sprite
+        if len(walks) > 1:
+            shape = turning_shape_of(label, side, indexed_walks, idle)
+        else:
+            shape = shape_of(label, side, indexed_walks[0], idle, solid=name in turning)
+        shapes[name] = by_pixels.setdefault((indexed_walks, idle, shape.solid), shape)
     dice = random.Random(f"zoo {group.name}")
     styles: dict[str, str] = {}
+    used: set[tuple[str, int]] = set()
     sprites = [
-        sprite_markup(position, name, shapes[name], position >= len(group.walk), settings, dice, styles)
+        sprite_markup(position, name, shapes[name], position >= len(group.walk), settings, dice, styles, used)
         for position, name in enumerate(names)
     ]
     light = "".join(
@@ -284,7 +437,10 @@ def render_scene(group: Group, cast: Mapping[str, Sprite], settings: Settings) -
         + "".join(styles.values())
     )
     frames = "".join(
-        frame_markup(shape, index) for shape in by_pixels.values() for index in range(len(shape.frames))
+        frame_markup(shape, index)
+        for shape in by_pixels.values()
+        for index in range(len(shape.frames))
+        if (shape.name, index) in used
     )
     faded = "".join(f'<g opacity="{settings.opacity}">{sprite}</g>' for sprite in sprites)
     return (
@@ -295,5 +451,8 @@ def render_scene(group: Group, cast: Mapping[str, Sprite], settings: Settings) -
     )
 
 
-def scenes_module(scenes: Mapping[str, str]) -> str:
-    return "export const SCENES = " + json.dumps(scenes, indent=2) + "\n"
+def scenes_module(scenes: Mapping[str, str], solid_scenes: Mapping[str, str]) -> str:
+    return (
+        "export const SCENES = " + json.dumps(scenes, indent=2) + "\n"
+        + "export const SOLID_SCENES = " + json.dumps(solid_scenes, indent=2) + "\n"
+    )

@@ -7,7 +7,7 @@ from unittest import mock
 
 import theme
 from scene import Group, Settings, render_scene, scenes_module
-from test_scene import CAST
+from test_scene import CAST, TURNING
 
 NAMES = frozenset(CAST)
 VALID = '[alpha]\nwalk = ["white_block", "blue_block"]\nfly = ["dot"]\n\n[beta]\nwalk = ["dot"]\n'
@@ -55,6 +55,25 @@ class LoadThemeTest(ThemeCase):
     def test_group_name_with_a_space_is_refused(self):
         with self.assertRaises(theme.ThemeError):
             theme.load_theme(self.write('["two words"]\nwalk = ["dot"]\n'), NAMES)
+
+    # Equivalence Class: a group name that ends as the name of a 3D scene does — refused, with the ending in the error
+    def test_group_name_that_ends_like_a_3d_scene_is_refused(self):
+        with self.assertRaisesRegex(theme.ThemeError, r"alpha-3d.*-3d"):
+            theme.load_theme(self.write('[alpha-3d]\nwalk = ["dot"]\n'), NAMES)
+
+    # Equivalence Class: the longest group name — 61 characters, so that the name of its 3D scene has the 64 that the app takes
+    def test_group_name_leaves_room_for_the_3d_ending(self):
+        _, groups = theme.load_theme(self.write(f'[{"a" * 61}]\nwalk = ["dot"]\n'), NAMES)
+
+        self.assertEqual(groups[0].name, "a" * 61)
+        with self.assertRaisesRegex(theme.ThemeError, "at most 61"):
+            theme.load_theme(self.write(f'[{"a" * 62}]\nwalk = ["dot"]\n'), NAMES)
+
+    # Equivalence Class: a group named as a word that /zoo takes as a command, in any case — refused, with the word in the error
+    def test_group_named_as_a_command_is_refused(self):
+        for name in ("off", "random", "2d", "3d", "3D", "Off"):
+            with self.subTest(name=name), self.assertRaisesRegex(theme.ThemeError, rf"\[{name}\].*/zoo"):
+                theme.load_theme(self.write(f'[{name}]\nwalk = ["dot"]\n'), NAMES)
 
     # Equivalence Class: a group with no characters — refused
     def test_group_without_characters_is_refused(self):
@@ -104,16 +123,44 @@ class LoadThemeTest(ThemeCase):
 
 
 class WriteScenesTest(ThemeCase):
-    # Equivalence Class: a valid theme — scenes.js holds the scene of every group, and the sizes come back
-    def test_write_scenes_writes_every_group(self):
+    # Equivalence Class: a valid theme — scenes.js holds the flat scene and the scene with depth of every group, and the two sizes of each come back
+    def test_write_scenes_writes_every_group_flat_and_with_depth(self):
+        path = self.write(VALID)
+
+        sizes = theme.write_scenes(self.out, CAST, path, TURNING)
+
+        settings, groups = theme.load_theme(path, NAMES)
+        flat = {group.name: render_scene(group, CAST, settings) for group in groups}
+        solid = {group.name: render_scene(group, CAST, settings, TURNING) for group in groups}
+        self.assertNotEqual(solid["alpha"], flat["alpha"])
+        self.assertEqual(self.out.read_text(encoding="utf-8"), scenes_module(flat, solid))
+        self.assertEqual(sizes, {name: (len(flat[name]), len(solid[name])) for name in flat})
+
+    # Equivalence Class: a cast with no depth — the scenes with depth are the flat scenes
+    def test_cast_without_depth_gets_flat_scenes_twice(self):
         path = self.write(VALID)
 
         sizes = theme.write_scenes(self.out, CAST, path)
 
         settings, groups = theme.load_theme(path, NAMES)
-        expected = {group.name: render_scene(group, CAST, settings) for group in groups}
-        self.assertEqual(self.out.read_text(encoding="utf-8"), scenes_module(expected))
-        self.assertEqual(sizes, {name: len(svg) for name, svg in expected.items()})
+        flat = {group.name: render_scene(group, CAST, settings) for group in groups}
+        self.assertEqual(self.out.read_text(encoding="utf-8"), scenes_module(flat, flat))
+        self.assertEqual(sizes, {name: (len(svg), len(svg)) for name, svg in flat.items()})
+
+    # Equivalence Class: a scene with depth over the limit, its flat scene under it — an error that names the 3D scene of the group, and the old file stays
+    def test_too_long_scene_with_depth_is_refused(self):
+        path = self.write(VALID)
+        settings, groups = theme.load_theme(path, NAMES)
+        flat = len(render_scene(groups[0], CAST, settings))
+        solid = len(render_scene(groups[0], CAST, settings, TURNING))
+        self.out.write_text("old", encoding="utf-8")
+        self.assertLess(flat, solid)
+
+        with mock.patch.object(theme, "MAX_SCENE_CHARACTERS", solid - 1):
+            with self.assertRaisesRegex(theme.ThemeError, rf"3D alpha scene has {solid} characters"):
+                theme.write_scenes(self.out, CAST, path, TURNING)
+
+        self.assertEqual(self.out.read_text(encoding="utf-8"), "old")
 
     # Equivalence Class: a scene over the limit — an error with the group and its length, and the old file stays
     def test_too_long_scene_is_refused_and_nothing_is_written(self):
@@ -137,8 +184,8 @@ class MainTest(ThemeCase):
 
         self.assertEqual(code, 0)
         self.assertTrue(self.out.exists())
-        self.assertRegex(stdout.getvalue(), r"(?m)^alpha: \d+ characters$")
-        self.assertRegex(stdout.getvalue(), r"(?m)^beta: \d+ characters$")
+        self.assertRegex(stdout.getvalue(), r"(?m)^alpha: \d+ characters, \d+ in 3D$")
+        self.assertRegex(stdout.getvalue(), r"(?m)^beta: \d+ characters, \d+ in 3D$")
 
     # Equivalence Class: a theme with a typo — one line on stderr that starts with "theme: ", exit 1, no file
     def test_main_reports_a_bad_theme_and_fails(self):
