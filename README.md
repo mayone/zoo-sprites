@@ -44,6 +44,29 @@ Each animal has `sprites/<name>/walk.gif` and `sprites/<name>/idle.gif`:
 - The frames face right. A program that shows them mirrors the frames for the other direction.
 - The walk and idle files of an animal have at most 15 colors together.
 
+## 3D sprites
+
+Each animal also has sprites with depth. A script makes them from the flat frames, and they need no other drawing.
+
+![Each animal in the directions of its walk](preview3d.png)
+
+Each animal has `sprites3d/<name>/walk.gif` and `sprites3d/<name>/idle.gif`. They have the format of the flat files, with these differences:
+
+- A cell is 40 by 40 pixels. The camera looks down from 25 degrees, so the near end of an animal goes below the ground, and its far end above its flat place. The animal turns around the left edge of column 20, and the ground is the top edge of row 33.
+- `walk.gif` is 360 by 40 pixels. Each of its frames holds 9 cells side by side, one for each direction of the walk. The animal of cell `k` walks toward `k` times 22.5 degrees in the picture: cell 0 comes toward the viewer, cell 4 goes to the right, and cell 8 goes away. A program that shows the frames mirrors them for the directions to the left.
+- Cells 3, 4, and 5 show the side view of each walk frame, so the animal walks in them. The other cells show the front view of the first idle frame, because the side view gets narrow when it turns farther. The animal stands in them, and they are the same in every frame.
+- `idle.gif` has the idle frames in one cell. The animal faces the viewer.
+- `bunny`, `bird`, and `butterfly` have one view, so they do not turn. Their `walk.gif` is 40 by 40 pixels: it holds one cell, which goes to the right. Their `idle.gif` faces right too.
+
+`solid.py` gives a flat frame a depth: each part is as deep as the balls that fit in its flat shape, so a round head becomes a ball and a leg a thin rod. `camera.py` draws that solid as a picture, with flat colors and a line around it, as in the flat sprite. `turning.py` holds the directions, and it lists the animals with depth in `TURNING_CAST`. From the front at eye level, a solid is the flat frame again, pixel for pixel, and a test holds that for every frame.
+
+A program can download these files as it downloads the flat ones:
+
+```
+https://raw.githubusercontent.com/mayone/zoo-sprites/<commit>/sprites3d/<name>/walk.gif
+https://raw.githubusercontent.com/mayone/zoo-sprites/<commit>/sprites3d/<name>/idle.gif
+```
+
 ## Change or add an animal
 
 `animals/` holds one module for each drawing. A frame is a picture of 32 lines of 32 letters, and a legend gives each letter its color. `characters.py` lists the animals in `CAST`, and `palette.py` holds the colors. `looks.py` holds the rules of a zoo animal, such as the row of its feet and how far its resting pose may sit from its walking pose, and the tests apply them to every name in `NEW_STYLE`. An animal that hops is also named in `HOPPERS`: the four frames of its walk all differ, and the third is in the air. `theme.toml` lists the areas of the [Claude desktop app](#claude-desktop-app) background.
@@ -56,11 +79,11 @@ python3 -B theme.py
 python3 -B -m unittest discover -p 'test_*.py'
 ```
 
-`draw.py` writes the GIF files and `preview.png`, and `theme.py` writes `plugin/zoo-theme/hooks/scenes.js`. The same code always writes the same bytes, and a test fails when a file in the repository is not what the code writes. The scripts need Python 3.11 or later and nothing else. Two tests run the `claude` command and skip without it.
+`draw.py` writes the GIF files in `sprites/` and `sprites3d/`, `preview.png`, and `preview3d.png`, and `theme.py` writes `plugin/zoo-theme/hooks/scenes.js`. A new animal needs no drawing for its 3D sprites. `THIN` in `turning.py` limits the depth of an animal with thin parts, such as the wings of `butterfly`. The same code always writes the same bytes, and a test fails when a file in the repository is not what the code writes. The scripts need Python 3.11 or later and nothing else. Two tests run the `claude` command and skip without it.
 
 ## Use in Ghostty
 
-The files fit the sprite background of Ghostty in [mayone/dotfiles](https://github.com/mayone/dotfiles): a generator there turns the walk and idle GIF files of each sprite into a shader that draws the sprites behind the text. It accepts a square GIF whose side is a multiple of 8 and at most 96 pixels, without interlace, with at most 64 frames, and with at most 15 colors in the walk and idle files of a sprite together. `ghostty/zoo_shader.py` of the dotfiles pins a commit of this repository in its `COMMIT`.
+The files fit the sprite background of Ghostty in [mayone/dotfiles](https://github.com/mayone/dotfiles): a generator there turns the walk and idle GIF files of each sprite into a shader that draws the sprites behind the text. It accepts the flat files and the 3D files. Each frame of a GIF holds square cells side by side: one in an idle file, and one for each direction in a walk file, at most 16. The side of a cell is a multiple of 8 and at most 96 pixels, the same in both files of a sprite. A GIF has no interlace and at most 64 frames, a walk has at most 64 frames in all its directions together, and the walk and idle files of a sprite have at most 15 colors together. `ghostty/zoo_shader.py` of the dotfiles uses the flat files of a commit of this repository, which it pins in its `COMMIT`.
 
 A program can download the files of one commit over HTTPS, without a GitHub login:
 
@@ -120,4 +143,4 @@ To remove the background, delete `.claude/skills/zoo-theme` in your home folder 
 
 ## License
 
-The code is under the MIT License (`LICENSE`). The sprites are dedicated to the public domain under CC0 1.0 (`LICENSE-SPRITES`): the GIF files in `sprites/`, `preview.png`, the pixel art in the source files, and the scenes in `plugin/zoo-theme/hooks/scenes.js`. `plugin/zoo-theme/hooks/make-colors.js` and `make-colors.d.ts` come from the Claude Code mod documentation, unchanged, and neither license covers them.
+The code is under the MIT License (`LICENSE`). The sprites are dedicated to the public domain under CC0 1.0 (`LICENSE-SPRITES`): the GIF files in `sprites/` and `sprites3d/`, `preview.png`, `preview3d.png`, the pixel art in the source files, and the scenes in `plugin/zoo-theme/hooks/scenes.js`. `plugin/zoo-theme/hooks/make-colors.js` and `make-colors.d.ts` come from the Claude Code mod documentation, unchanged, and neither license covers them.

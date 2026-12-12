@@ -1,0 +1,153 @@
+import math
+from collections.abc import Sequence
+from dataclasses import dataclass
+from functools import cache
+
+from camera import Shot, picture
+from canvas import Frame
+from characters import CAST, NEW_STYLE
+from solid import Solid, solid_of
+from sprite import Character
+
+# An animal with depth is drawn from above, so it needs more room than the
+# flat one: its near end goes below the ground, and its far end above its flat
+# place. In a cell, the axis of its turn is on the left edge of the column
+# AXIS, and the ground on the top edge of the row GROUND. A program that shows
+# the frames mirrors a cell around its middle, so the axis is there.
+SIDE = 40
+AXIS = SIDE // 2
+GROUND = 33
+# The directions of a walk, at equal steps in the picture: 0 comes toward the
+# viewer, 4 goes to the right, and 8 goes away. A program that shows the frames
+# mirrors them for the directions to the left.
+DIRECTIONS = 9
+# The sine and the cosine of the angle from which the camera looks down: 25
+# degrees. All of these numbers are written out and the computer works none
+# of them out, so that every computer draws the same pixels.
+PITCH = (0.42261826174069944, 0.9063077870366499)
+LEVEL = (0.0, 1.0)
+AS_DRAWN = (0.0, 1.0)
+# The sines and cosines of 0, 22.5, 45, 67.5 and 90 degrees
+QUARTER_TURN = (
+    (0.0, 1.0),
+    (0.3826834323650898, 0.9238795325112867),
+    (0.7071067811865476, 0.7071067811865476),
+    (0.9238795325112867, 0.3826834323650898),
+    (1.0, 0.0),
+)
+# The directions that the side drawing of a new animal shows: to the right,
+# and one step to each side of it. Past them the side drawing gets narrow, so
+# the front drawing shows the other directions.
+FROM_THE_SIDE = (3, 4, 5)
+# The most half depth of an animal, in pixels. The wings of a butterfly are thin
+THIN = {"butterfly": 0.5}
+
+
+@dataclass(frozen=True)
+class Turning:
+    """An animal with depth: its walk in each direction, and its idle.
+
+    walk[direction][number] is a frame. A new animal has DIRECTIONS walks and
+    rests toward the viewer. A copied animal has one view: it has one walk, to
+    the right, and it rests that way too.
+    """
+
+    walk: tuple[tuple[Frame, ...], ...]
+    idle: tuple[Frame, ...]
+
+
+def heading(direction: int) -> tuple[float, float]:
+    """The sine and the cosine of the turn of a solid that walks in a direction of the picture: (0.0, 1.0) faces the viewer.
+
+    The camera looks down, so it sees the ground squashed from top to bottom:
+    a solid that walks along a diagonal of the picture has turned less than
+    half of a quarter turn on the ground.
+    """
+    half = DIRECTIONS // 2
+    sine, cosine = QUARTER_TURN[direction] if direction <= half else QUARTER_TURN[2 * half - direction]
+    if direction > half:
+        cosine = -cosine
+    across = sine * PITCH[0]
+    length = math.sqrt(across * across + cosine * cosine)
+    return across / length, cosine / length
+
+
+HEADINGS = tuple(heading(direction) for direction in range(DIRECTIONS))
+
+
+def turn_of(direction: int, faces_viewer: bool) -> tuple[float, float]:
+    """The turn that shows a drawing in a direction. A front drawing faces the viewer as it is drawn, and a side drawing the right."""
+    sine, cosine = HEADINGS[direction]
+    return (sine, cosine) if faces_viewer else (-cosine, sine)
+
+
+def pivot(frames: Sequence[Frame]) -> int:
+    """The column of the drawings that goes on the axis: its left edge is nearest the middle of all their pixels.
+
+    A tail pulls the middle of the columns away from the body, and the middle
+    of the pixels much less. So the body stays in place when the animal turns
+    or stops, as the flat animal does, and a mirrored frame stands where the
+    frame stands.
+    """
+    # Whole numbers in a loop, because the test of the arithmetic allows no sum()
+    count = total = 0
+    for frame in frames:
+        for row in frame:
+            for x, pixel in enumerate(row):
+                if pixel is not None:
+                    count += 1
+                    total += x
+    # The middle of the pixels is total / count + 0.5, and the left edge nearest it is total // count + 1
+    return total // count + 1
+
+
+@cache
+def _solid(frame: Frame, faces_viewer: bool, thickest: float | None) -> Solid:
+    return solid_of(frame, faces_viewer, thickest)
+
+
+@cache
+def _view(frame: Frame, faces_viewer: bool, thickest: float | None, at: int, shot: Shot) -> Frame:
+    return picture(_solid(frame, faces_viewer, thickest), at, shot)
+
+
+def turning_of(name: str, character: Character) -> Turning:
+    """The frames of an animal with depth, from the frames of the flat animal and no other drawing."""
+    thickest = THIN.get(name)
+    walk_pivot, idle_pivot = pivot(character.walk), pivot(character.idle)
+
+    def view(frame: Frame, faces_viewer: bool, at: int, turn: tuple[float, float]) -> Frame:
+        return _view(frame, faces_viewer, thickest, at, Shot(turn, PITCH, SIDE, AXIS, GROUND))
+
+    try:
+        if name not in NEW_STYLE:
+            return Turning(
+                walk=(tuple(view(frame, False, walk_pivot, AS_DRAWN) for frame in character.walk),),
+                idle=tuple(view(frame, False, idle_pivot, AS_DRAWN) for frame in character.idle),
+            )
+        # The side drawing has the walk. The front drawing stands, so its directions repeat one picture
+        return Turning(
+            walk=tuple(
+                tuple(view(frame, False, walk_pivot, turn_of(direction, False)) for frame in character.walk)
+                if direction in FROM_THE_SIDE
+                else (view(character.idle[0], True, idle_pivot, turn_of(direction, True)),) * len(character.walk)
+                for direction in range(DIRECTIONS)
+            ),
+            idle=tuple(view(frame, True, idle_pivot, turn_of(0, True)) for frame in character.idle),
+        )
+    except ValueError as error:
+        raise ValueError(f"{name}: {error}") from error
+
+
+def strip(walk: Sequence[Sequence[Frame]]) -> tuple[Frame, ...]:
+    """The frames of a walk, each with the directions side by side from left to right."""
+    return tuple(
+        tuple(
+            tuple(pixel for direction in walk for pixel in direction[number][row])
+            for row in range(len(walk[0][number]))
+        )
+        for number in range(len(walk[0]))
+    )
+
+
+TURNING_CAST: dict[str, Turning] = {name: turning_of(name, character) for name, character in CAST.items()}

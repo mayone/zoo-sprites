@@ -42,6 +42,34 @@ class ReadmeTest(unittest.TestCase):
         self.assertIn("`LICENSE`", text)
         self.assertIn("`LICENSE-SPRITES`", text)
 
+    # Equivalence Class: the README — it gives the address of a 3D sprite file at a commit, for a program that downloads it
+    def test_readme_gives_the_address_of_a_3d_sprite_file(self):
+        text = (ROOT / "README.md").read_text(encoding="utf-8")
+        for kind in ("walk", "idle"):
+            with self.subTest(kind=kind):
+                self.assertIn(
+                    f"https://raw.githubusercontent.com/mayone/zoo-sprites/<commit>/sprites3d/<name>/{kind}.gif", text
+                )
+
+    # Equivalence Class: the README — it shows the picture of the animals with depth
+    def test_readme_shows_the_3d_preview(self):
+        text = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn("(preview3d.png)", text)
+
+    # Equivalence Class: the README — it names the three modules that make the 3D sprites
+    def test_readme_names_the_modules_of_the_3d_sprites(self):
+        text = (ROOT / "README.md").read_text(encoding="utf-8")
+        for module in ("`solid.py`", "`camera.py`", "`turning.py`"):
+            with self.subTest(module=module):
+                self.assertIn(module, text)
+
+    # Equivalence Class: the license section of the README — the 3D sprites and their preview are in the public domain too
+    def test_license_covers_the_3d_sprites(self):
+        text = (ROOT / "README.md").read_text(encoding="utf-8")
+        license_section = text.split("## License\n", 1)[1]
+        self.assertIn("`sprites3d/`", license_section)
+        self.assertIn("`preview3d.png`", license_section)
+
 
 if __name__ == "__main__":
     unittest.main()
