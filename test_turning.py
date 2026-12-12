@@ -355,6 +355,22 @@ class ShadedCastTest(unittest.TestCase):
                     for frame, shadow in zip(frames, shadows):
                         self.assertLessEqual(everywhere - shadow, opaque(frame))
 
+    # Equivalence Class: a walk toward or away from the viewer — one picture of the front drawing, so the shadow goes around that picture alone, and not around a frame of the idle that reaches further, as the open tail of the peacock
+    def test_shadow_of_a_front_walk_goes_around_its_picture(self):
+        for name in NEW_STYLE:
+            character = CAST[name]
+            front = solid_of(character.idle[0], True, THIN.get(name))
+            spots = frozenset() if character.flies else ground_shadow([front])
+            for direction in range(DIRECTIONS):
+                if direction in FROM_THE_SIDE:
+                    continue
+                with self.subTest(name=name, direction=direction):
+                    shot = Shot(turn_of(direction, True), PITCH, SIDE, AXIS, GROUND)
+                    expected = picture(front, pivot(character.idle), shot, spots).shadow
+                    walk, shaded_walk = TURNING_CAST[name].walk[direction], SHADED_CAST[name].walk[direction]
+                    for frame, shaded_frame in zip(walk, shaded_walk):
+                        self.assertEqual(shadow_of(frame, shaded_frame), expected)
+
     # Equivalence Class: the frames with shadows next to the frames with depth — at most 15 pairs of a color with depth and a color with shadows, which the shader generator of the dotfiles holds as one color each
     def test_frames_with_shadows_fit_the_generator(self):
         for name, shaded in SHADED_CAST.items():
@@ -380,28 +396,31 @@ class MirrorTest(unittest.TestCase):
         checked = 0
         for name, character in CAST.items():
             thickest = THIN.get(name)
+            # A view: the frames of its drawing, the frames that its shadow goes around, its frame, and where it is
             views = []
             if name in NEW_STYLE:
                 for direction in range(DIRECTIONS):
                     if direction in FROM_THE_SIDE:
-                        views += [(character.walk, frame, False, direction, ("walk", direction, number)) for number, frame in enumerate(character.walk)]
+                        views += [(character.walk, character.walk, frame, False, direction, ("walk", direction, number)) for number, frame in enumerate(character.walk)]
                     else:
-                        views.append((character.idle, character.idle[0], True, direction, ("walk", direction, 0)))
-                views += [(character.idle, frame, True, 0, ("idle", number)) for number, frame in enumerate(character.idle)]
+                        views.append((character.idle, character.idle[:1], character.idle[0], True, direction, ("walk", direction, 0)))
+                views += [(character.idle, character.idle, frame, True, 0, ("idle", number)) for number, frame in enumerate(character.idle)]
             else:
-                views += [(character.walk, frame, False, None, ("walk", 0, number)) for number, frame in enumerate(character.walk)]
-                views += [(character.idle, frame, False, None, ("idle", number)) for number, frame in enumerate(character.idle)]
-            # The mirrored solids of a drawing, and the spots of their shadow
+                views += [(character.walk, character.walk, frame, False, None, ("walk", 0, number)) for number, frame in enumerate(character.walk)]
+                views += [(character.idle, character.idle, frame, False, None, ("idle", number)) for number, frame in enumerate(character.idle)]
+            # The mirrored solids of a drawing, and the spots of the shadow around some of its frames
             mirrors = {}
             for frames, faces_viewer in ((character.walk, False), (character.idle, name in NEW_STYLE)):
-                solids = {frame: solid_of(mirrored(frame), faces_viewer, thickest) for frame in frames}
-                spots = frozenset() if character.flies else ground_shadow(list(solids.values()))
-                mirrors[frames] = (solids, spots)
+                mirrors[frames] = {frame: solid_of(mirrored(frame), faces_viewer, thickest) for frame in frames}
+            spots = {
+                (frames, under): frozenset() if character.flies else ground_shadow([mirrors[frames][frame] for frame in under])
+                for frames, under in {view[:2] for view in views}
+            }
             done = set()
-            for frames, frame, faces_viewer, direction, place in views:
-                if (frame, faces_viewer, direction) in done:
+            for frames, under, frame, faces_viewer, direction, place in views:
+                if (under, frame, faces_viewer, direction) in done:
                     continue
-                done.add((frame, faces_viewer, direction))
+                done.add((under, frame, faces_viewer, direction))
                 with self.subTest(name=name, place=place):
                     turning, shaded = TURNING_CAST[name], SHADED_CAST[name]
                     if place[0] == "walk":
@@ -409,9 +428,11 @@ class MirrorTest(unittest.TestCase):
                     else:
                         flat, lit = turning.idle[place[1]], shaded.idle[place[1]]
                     sine, cosine = AS_DRAWN if direction is None else turn_of(direction, faces_viewer)
-                    solids, spots = mirrors[frames]
                     flipped = picture(
-                        solids[frame], CANVAS - pivot(frames), Shot((-sine, cosine), PITCH, SIDE, AXIS, GROUND), spots
+                        mirrors[frames][frame],
+                        CANVAS - pivot(frames),
+                        Shot((-sine, cosine), PITCH, SIDE, AXIS, GROUND),
+                        spots[frames, under],
                     )
                     shade = {(x, y) for x, y in opaque(flat) if lit[y][x] != flat[y][x]}
 

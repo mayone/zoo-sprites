@@ -121,8 +121,8 @@ def _view(
 def pictures_of(name: str, character: Character) -> tuple[tuple[tuple[Picture, ...], ...], tuple[Picture, ...]]:
     """The pictures of an animal with depth, from the frames of the flat animal and no other drawing: its walks, and its idle.
 
-    The frames of a drawing share the shadow of all of them on the ground. A
-    flyer is up in the air, and has no shadow.
+    The frames of a walk, or of the idle, share the shadow of all of them on the
+    ground. A flyer is up in the air, and has no shadow.
     """
     thickest = THIN.get(name)
     walk_pivot, idle_pivot = pivot(character.walk), pivot(character.idle)
@@ -142,8 +142,10 @@ def pictures_of(name: str, character: Character) -> tuple[tuple[tuple[Picture, .
                 (tuple(view(frame, False, walk_pivot, AS_DRAWN, walk_shadow) for frame in character.walk),),
                 tuple(view(frame, False, idle_pivot, AS_DRAWN, idle_shadow) for frame in character.idle),
             )
-        side_shadow, front_shadow = shadow(character.walk, False), shadow(character.idle, True)
-        # The side drawing has the walk. The front drawing stands, so its directions repeat one picture
+        side_shadow, idle_shadow = shadow(character.walk, False), shadow(character.idle, True)
+        # The side drawing has the walk. The front drawing stands, so its directions repeat one picture, with the
+        # shadow of that picture alone: another frame of the idle can reach further, as the open tail of the peacock
+        front_shadow = shadow((character.idle[0],), True)
         return (
             tuple(
                 tuple(
@@ -155,7 +157,7 @@ def pictures_of(name: str, character: Character) -> tuple[tuple[tuple[Picture, .
                 * len(character.walk)
                 for direction in range(DIRECTIONS)
             ),
-            tuple(view(frame, True, idle_pivot, turn_of(0, True), front_shadow) for frame in character.idle),
+            tuple(view(frame, True, idle_pivot, turn_of(0, True), idle_shadow) for frame in character.idle),
         )
     except ValueError as error:
         raise ValueError(f"{name}: {error}") from error
