@@ -70,6 +70,24 @@ class ReadmeTest(unittest.TestCase):
         self.assertIn("`sprites3d/`", license_section)
         self.assertIn("`preview3d.png`", license_section)
 
+    # Equivalence Class: the README — it shows the picture of the animals with shadows, and gives the address of a file with shadows at a commit
+    def test_readme_shows_the_sprites_with_shadows(self):
+        text = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn("(preview3d-shaded.png)", text)
+        for kind in ("walk", "idle"):
+            with self.subTest(kind=kind):
+                self.assertIn(
+                    f"https://raw.githubusercontent.com/mayone/zoo-sprites/<commit>/sprites3d-shaded/<name>/{kind}.gif",
+                    text,
+                )
+
+    # Equivalence Class: the license section of the README — the sprites with shadows and their preview are in the public domain too
+    def test_license_covers_the_sprites_with_shadows(self):
+        text = (ROOT / "README.md").read_text(encoding="utf-8")
+        license_section = text.split("## License\n", 1)[1]
+        self.assertIn("`sprites3d-shaded/`", license_section)
+        self.assertIn("`preview3d-shaded.png`", license_section)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -7,6 +7,7 @@ from functools import cache
 from typing import Protocol
 
 from canvas import Color, Frame, Point
+from palette import SHADE, SHADE_OPACITY, SHADOW, in_shade
 
 VIEW = (1600, 1000)
 LEGS = 6
@@ -32,6 +33,9 @@ BORDERS = (
 )
 
 Indexed = tuple[int, ...]
+# A frame as a scene stores it: the number of the color of each pixel, 0 for
+# none, and the pixels in shade
+Stored = tuple[Indexed, frozenset[Point]]
 
 
 class Sprite(Protocol):
@@ -70,11 +74,15 @@ class Group:
 class Shape:
     name: str
     side: int
-    frames: tuple[Indexed, ...]
+    frames: tuple[Stored, ...]
     walk: tuple[int, ...]
     idle: tuple[int, ...]
     turns: tuple[tuple[int, ...], ...] = ()
     solid: bool = False
+    # The shadow on the ground under each walk, in the order of turns or for
+    # the one walk, and under the idle
+    walk_shadows: tuple[frozenset[Point], ...] = ()
+    idle_shadow: frozenset[Point] = frozenset()
 
 
 def indexed(frame: Frame, palette: Sequence[Color]) -> Indexed:
@@ -83,7 +91,12 @@ def indexed(frame: Frame, palette: Sequence[Color]) -> Indexed:
 
 
 def shape_of(
-    name: str, side: int, walk: Sequence[Indexed], idle: Sequence[Indexed], solid: bool = False
+    name: str,
+    side: int,
+    walk: Sequence[Stored],
+    idle: Sequence[Stored],
+    solid: bool = False,
+    shadows: tuple[frozenset[Point], frozenset[Point]] = (frozenset(), frozenset()),
 ) -> Shape:
     frames = tuple(dict.fromkeys(tuple(walk) + tuple(idle)))
     return Shape(
@@ -93,10 +106,19 @@ def shape_of(
         walk=tuple(frames.index(frame) for frame in walk),
         idle=tuple(frames.index(frame) for frame in idle),
         solid=solid,
+        walk_shadows=shadows[:1],
+        idle_shadow=shadows[1],
     )
 
 
-def turning_shape_of(name: str, side: int, walks: Sequence[Sequence[Indexed]], idle: Sequence[Indexed]) -> Shape:
+def turning_shape_of(
+    name: str,
+    side: int,
+    walks: Sequence[Sequence[Stored]],
+    idle: Sequence[Stored],
+    walk_shadows: tuple[frozenset[Point], ...] = (),
+    idle_shadow: frozenset[Point] = frozenset(),
+) -> Shape:
     frames = tuple(dict.fromkeys([frame for walk in walks for frame in walk] + list(idle)))
     turns = tuple(tuple(frames.index(frame) for frame in walk) for walk in walks)
     return Shape(
@@ -107,7 +129,51 @@ def turning_shape_of(name: str, side: int, walks: Sequence[Sequence[Indexed]], i
         idle=tuple(frames.index(frame) for frame in idle),
         turns=turns,
         solid=True,
+        walk_shadows=walk_shadows or (frozenset(),) * len(walks),
+        idle_shadow=idle_shadow,
     )
+
+
+def sizes(walks: Sequence[Sequence[Frame]], idle: Sequence[Frame]) -> tuple:
+    return (
+        tuple(tuple((len(frame), len(frame[0])) for frame in walk) for walk in walks),
+        tuple((len(frame), len(frame[0])) for frame in idle),
+    )
+
+
+def light_of(name: str, frame: Frame, lit: Frame) -> tuple[frozenset[Point], frozenset[Point]]:
+    """The pixels of a frame in shade, and the pixels of its shadow, from the frame and the frame in its light.
+
+    The frame in its light has the color of each pixel of the frame, or that
+    color in shade, and the color of the shadow where the frame is empty.
+    """
+    shade, shadow = set(), set()
+    for y, (row, lit_row) in enumerate(zip(frame, lit)):
+        for x, (color, shown) in enumerate(zip(row, lit_row)):
+            if shown == color:
+                continue
+            if color is not None and shown == in_shade(color):
+                shade.add((x, y))
+            elif color is None and shown == SHADOW:
+                shadow.add((x, y))
+            else:
+                raise ValueError(
+                    f"{name}: pixel {(x, y)} with shadows is not its color, its color in shade or the shadow"
+                )
+    return frozenset(shade), frozenset(shadow)
+
+
+def shared_shadow(name: str, side: int, frames: Sequence[tuple[Stored, frozenset[Point]]]) -> frozenset[Point]:
+    """The shadow that a scene draws once under the frames of a walk or of the idle: the pixels of the shadow of each.
+
+    Each frame covers the pixels of that shadow that its own shadow does not
+    have, so that it shows its own shadow and no other.
+    """
+    shadow = frozenset().union(*(each for _, each in frames))
+    for (colors, _), each in frames:
+        if any(not colors[y * side + x] for x, y in shadow - each):
+            raise ValueError(f"{name}: its shadow is not the same under all the frames of a walk or of the idle")
+    return shadow
 
 
 def rectangles(frame: Indexed, side: int, index: int) -> list[tuple[int, int, int, int]]:
@@ -200,7 +266,7 @@ def layers(frame: Indexed, side: int) -> tuple[tuple[int, str], ...]:
 
 
 def frame_markup(shape: Shape, number: int) -> str:
-    frame = shape.frames[number]
+    frame, shade = shape.frames[number]
     if shape.solid:
         # A frame of a solid is larger than a flat frame, and layers keep a 3D scene under the limit of the app
         drawn = layers(frame, shape.side)
@@ -210,7 +276,14 @@ def frame_markup(shape: Shape, number: int) -> str:
             for index in sorted(set(frame) - {0})
         )
     paths = "".join(f'<path class="c{index}" d="{path}"/>' for index, path in drawn)
+    if shade:
+        # The light page lays the shade over the colors, and the dark page leaves it out
+        paths += f'<path class="shade" d="{outline(shade)}"/>'
     return f'<g id="{shape.name}-f{number}">{paths}</g>'
+
+
+def shadow_markup(shadow: frozenset[Point]) -> str:
+    return f'<path class="shadow" d="{outline(shadow)}"/>' if shadow else ""
 
 
 def channel_to_linear(value: float) -> float:
@@ -356,18 +429,19 @@ def sprite_markup(
         )
     if shape.turns:
         walking_frames = "".join(
-            f'<g class="s{position}-d{direction}" opacity="0">'
+            f'<g class="s{position}-d{direction}" opacity="0">{shadow_markup(shape.walk_shadows[direction])}'
             f'{frame_uses(shape, "t", shape.turns[direction], styles, used, by_place=True)}</g>'
             for direction in sorted(toward)
         )
     else:
         walking_frames = (
-            f'<g class="s{position}-walk" opacity="0">{frame_uses(shape, "w", shape.walk, styles, used)}</g>'
+            f'<g class="s{position}-walk" opacity="0">{shadow_markup(shape.walk_shadows[0])}'
+            f'{frame_uses(shape, "w", shape.walk, styles, used)}</g>'
         )
     body = (
         f'<g class="s{position}-turn"><g transform="scale({number(settings.scale)})">'
         f"{walking_frames}"
-        f'<g class="s{position}-rest">{frame_uses(shape, "i", shape.idle, styles, used)}</g>'
+        f'<g class="s{position}-rest">{shadow_markup(shape.idle_shadow)}{frame_uses(shape, "i", shape.idle, styles, used)}</g>'
         "</g></g>"
     )
     if flies:
@@ -377,9 +451,14 @@ def sprite_markup(
 
 
 def render_scene(
-    group: Group, cast: Mapping[str, Sprite], settings: Settings, turning: Mapping[str, Turns] | None = None
+    group: Group,
+    cast: Mapping[str, Sprite],
+    settings: Settings,
+    turning: Mapping[str, Turns] | None = None,
+    shaded: Mapping[str, Turns] | None = None,
 ) -> str:
     turning = turning or {}
+    shaded = shaded or {}
     names = group.walk + group.fly
     palettes: dict[str, tuple[Color, ...]] = {}
     shapes: dict[str, Shape] = {}
@@ -389,20 +468,39 @@ def render_scene(
             walks, still = turning[name].walk, turning[name].idle
         else:
             walks, still = (cast[name].walk,), cast[name].idle
+        # The light page shows the frames with shadows of a sprite with depth, and the dark page its frames
+        lit_walks, lit_still = walks, still
+        if name in turning and name in shaded:
+            lit_walks, lit_still = shaded[name].walk, shaded[name].idle
+            if sizes(lit_walks, lit_still) != sizes(walks, still):
+                raise ValueError(f"{name}: its frames with shadows do not have the count and the size of its frames")
         palette = tuple(dict.fromkeys(
             pixel for frame in [*(frame for walk in walks for frame in walk), *still]
             for row in frame for pixel in row if pixel is not None
         ))
         palettes[name] = palette
-        indexed_walks = tuple(tuple(indexed(frame, palette) for frame in walk) for walk in walks)
-        idle = tuple(indexed(frame, palette) for frame in still)
+
+        def stored(frame: Frame, lit: Frame) -> tuple[Stored, frozenset[Point]]:
+            shade, shadow = light_of(name, frame, lit)
+            return (indexed(frame, palette), shade), shadow
+
+        walk_frames = [
+            [stored(frame, lit) for frame, lit in zip(walk, lit_walk)] for walk, lit_walk in zip(walks, lit_walks)
+        ]
+        idle_frames = [stored(frame, lit) for frame, lit in zip(still, lit_still)]
         label, side = f"x-{css_name(name)}", len(still[0])
+        stored_walks = tuple(tuple(frame for frame, _ in walk) for walk in walk_frames)
+        stored_idle = tuple(frame for frame, _ in idle_frames)
+        walk_shadows = tuple(shared_shadow(name, side, walk) for walk in walk_frames)
+        idle_shadow = shared_shadow(name, side, idle_frames)
         # A sprite with depth and one view walks to the right, and the mirror turns it, as it turns a flat sprite
         if len(walks) > 1:
-            shape = turning_shape_of(label, side, indexed_walks, idle)
+            shape = turning_shape_of(label, side, stored_walks, stored_idle, walk_shadows, idle_shadow)
         else:
-            shape = shape_of(label, side, indexed_walks[0], idle, solid=name in turning)
-        shapes[name] = by_pixels.setdefault((indexed_walks, idle, shape.solid), shape)
+            shape = shape_of(
+                label, side, stored_walks[0], stored_idle, name in turning, (walk_shadows[0], idle_shadow)
+            )
+        shapes[name] = by_pixels.setdefault((stored_walks, stored_idle, shape.solid, walk_shadows, idle_shadow), shape)
     dice = random.Random(f"zoo {group.name}")
     styles: dict[str, str] = {}
     used: set[tuple[str, int]] = set()
@@ -426,12 +524,23 @@ def render_scene(
         for name, palette in palettes.items()
     )
     colors = max(len(palette) for palette in palettes.values())
+    lights = any(
+        shape.idle_shadow or any(shape.walk_shadows) or any(shade for _, shade in shape.frames)
+        for shape in by_pixels.values()
+    )
     hover = number(HOVER_PIXELS * settings.scale)
     css = (
         f".page{{fill:{hex_color(LIGHT_PAGE)}}}"
         + "".join(f".c{i}{{fill:var(--c{i})}}" for i in range(1, colors + 1))
+        + (
+            f".shade{{fill:{hex_color(SHADE)};fill-opacity:{SHADE_OPACITY}}}.shadow{{fill:{hex_color(SHADOW)}}}"
+            if lights
+            else ""
+        )
         + light
-        + f"@media (prefers-color-scheme:dark){{.page{{fill:{hex_color(DARK_PAGE)}}}{dark}}}"
+        + f"@media (prefers-color-scheme:dark){{.page{{fill:{hex_color(DARK_PAGE)}}}{dark}"
+        + (".shade,.shadow{display:none}" if lights else "")
+        + "}"
         + f"@keyframes k-hover{{0%,100%{{transform:translateY(-{hover}px)}}50%{{transform:translateY({hover}px)}}}}"
         + f".hover{{animation:k-hover {HOVER_SECONDS:.2f}s ease-in-out infinite}}"
         + "".join(styles.values())

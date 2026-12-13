@@ -2,7 +2,7 @@ import unittest
 
 from canvas import blank_frame, frozen, paint, put, spans
 from palette import BLUE, OUTLINE, TAN, YELLOW
-from solid import BARE, BODY, STRAY, Column, solid_of
+from solid import BARE, BODY, STRAY, Column, ground_shadow, solid_of
 
 
 def block(fills, marks=()):
@@ -128,6 +128,42 @@ class SolidTest(unittest.TestCase):
         solid = solid_of(dots(PLUS, OUTLINE), True)
 
         self.assertEqual(solid, {(11, 11): Column(BODY, 0, OUTLINE, OUTLINE)})
+
+
+def spot_rows(spots, columns, layers):
+    """The spots of a shadow on the ground, a line for each layer from the back to the front: columns and layers are (first, last)."""
+    return [
+        "".join("#" if (x, z) in spots else "." for x in range(columns[0], columns[1] + 1))
+        for z in range(layers[0], layers[1] + 1)
+    ]
+
+
+class GroundShadowTest(unittest.TestCase):
+    # Equivalence Class: the solid of a block, five columns wide and two layers deep on each side of its middle — an ellipse that reaches one column past its sides and one layer past its front and its back
+    def test_shadow_of_a_block_is_an_ellipse_one_spot_past_it(self):
+        spots = ground_shadow([solid_of(BLOCK, False)])
+
+        self.assertEqual(spot_rows(spots, (12, 20), (-4, 4)), [
+            ".........",
+            "...###...",
+            "..#####..",
+            ".#######.",
+            ".#######.",
+            ".#######.",
+            "..#####..",
+            "...###...",
+            ".........",
+        ])
+
+    # Equivalence Class: the solids of the frames of a walk, the second one four columns to the right — one ellipse around both, as deep as the deepest one
+    def test_shadow_of_a_walk_goes_around_all_of_its_frames(self):
+        moved = block([(frozenset((x + 4, y) for x, y in BLOCK_FILL), TAN)])
+
+        spots = ground_shadow([solid_of(BLOCK, False), solid_of(moved, False)])
+
+        self.assertEqual((min(x for x, _ in spots), max(x for x, _ in spots)), (13, 23))
+        self.assertEqual({z for x, z in spots if x == 18}, set(range(-3, 4)))
+        self.assertEqual({(x, -z) for x, z in spots}, spots)
 
 
 if __name__ == "__main__":

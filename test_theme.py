@@ -7,7 +7,7 @@ from unittest import mock
 
 import theme
 from scene import Group, Settings, render_scene, scenes_module
-from test_scene import CAST, TURNING
+from test_scene import CAST, SHADED, TURNING
 
 NAMES = frozenset(CAST)
 VALID = '[alpha]\nwalk = ["white_block", "blue_block"]\nfly = ["dot"]\n\n[beta]\nwalk = ["dot"]\n'
@@ -136,6 +136,19 @@ class WriteScenesTest(ThemeCase):
         self.assertEqual(self.out.read_text(encoding="utf-8"), scenes_module(flat, solid))
         self.assertEqual(sizes, {name: (len(flat[name]), len(solid[name])) for name in flat})
 
+    # Equivalence Class: a cast with depth and shadows — the scene with depth of every group has the shadows, and the flat scene is as before
+    def test_scenes_with_depth_get_the_shadows(self):
+        path = self.write(VALID)
+
+        sizes = theme.write_scenes(self.out, CAST, path, TURNING, SHADED)
+
+        settings, groups = theme.load_theme(path, NAMES)
+        flat = {group.name: render_scene(group, CAST, settings) for group in groups}
+        solid = {group.name: render_scene(group, CAST, settings, TURNING, SHADED) for group in groups}
+        self.assertNotEqual(solid["alpha"], render_scene(groups[0], CAST, settings, TURNING))
+        self.assertEqual(self.out.read_text(encoding="utf-8"), scenes_module(flat, solid))
+        self.assertEqual(sizes, {name: (len(flat[name]), len(solid[name])) for name in flat})
+
     # Equivalence Class: a cast with no depth — the scenes with depth are the flat scenes
     def test_cast_without_depth_gets_flat_scenes_twice(self):
         path = self.write(VALID)
@@ -186,6 +199,18 @@ class MainTest(ThemeCase):
         self.assertTrue(self.out.exists())
         self.assertRegex(stdout.getvalue(), r"(?m)^alpha: \d+ characters, \d+ in 3D$")
         self.assertRegex(stdout.getvalue(), r"(?m)^beta: \d+ characters, \d+ in 3D$")
+
+    # Equivalence Class: a cast with depth and shadows on the command line — the scenes that write_scenes writes for it
+    def test_main_passes_the_depth_and_the_shadows_on(self):
+        path = self.write(VALID)
+        expected = self.directory / "expected.js"
+        theme.write_scenes(expected, CAST, path, TURNING, SHADED)
+
+        with contextlib.redirect_stdout(io.StringIO()):
+            code = theme.main(["--theme", str(path), "--out", str(self.out)], cast=CAST, turning=TURNING, shaded=SHADED)
+
+        self.assertEqual(code, 0)
+        self.assertEqual(self.out.read_text(encoding="utf-8"), expected.read_text(encoding="utf-8"))
 
     # Equivalence Class: a theme with a typo — one line on stderr that starts with "theme: ", exit 1, no file
     def test_main_reports_a_bad_theme_and_fails(self):

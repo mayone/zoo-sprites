@@ -12,7 +12,7 @@ from xml.etree import ElementTree
 
 from canvas import Color, Frame, blank_frame, frozen, moved, paint, put, spans
 from scene import (
-    DARK_PAGE, DARK_TEXT, Group, Settings, blend, contrast, direction_toward, layers, outline, render_scene,
+    DARK_PAGE, DARK_TEXT, Group, Settings, blend, contrast, css_name, direction_toward, layers, outline, render_scene,
     scenes_module,
 )
 
@@ -83,6 +83,37 @@ def turning_block(body: Color) -> FixtureTurning:
 
 TURNING = {"white_block": turning_block(WHITE), "blue_block": turning_block(BLUE)}
 ONE_VIEW = FixtureTurning(walk=(DOT_FRAMES,), idle=DOT_FRAMES)
+# The colors of the light: a fill in shade, and the shadow on the ground
+IN_SHADE = {WHITE: (199, 207, 224), BLUE: (0, 82, 158), YELLOW: (195, 168, 52)}
+SHADOW = (176, 173, 165)
+# Where the shadow lies under a block, and under a dot
+BLOCK_SHADOW = spans({28: (8, 23), 29: (8, 23)})
+DOT_SHADOW = spans({19: (13, 19), 20: (13, 19)})
+
+
+def lit(frame: Frame, body: Color, shade_column: int, shadow: frozenset) -> Frame:
+    """A frame with shadows: the body in a column in shade, and the shadow where the frame is empty."""
+    grid = [
+        [IN_SHADE[body] if x == shade_column and pixel == body else pixel for x, pixel in enumerate(row)]
+        for row in frame
+    ]
+    put(grid, [(x, y) for x, y in shadow if grid[y][x] is None], SHADOW)
+    return frozen(grid)
+
+
+def shaded_block(body: Color) -> FixtureTurning:
+    plain = turning_block(body)
+    return FixtureTurning(
+        walk=tuple(tuple(lit(frame, body, 21, BLOCK_SHADOW) for frame in walk) for walk in plain.walk),
+        idle=tuple(lit(frame, body, 21, BLOCK_SHADOW) for frame in plain.idle),
+    )
+
+
+SHADED = {"white_block": shaded_block(WHITE), "blue_block": shaded_block(BLUE)}
+SHADED_VIEW = FixtureTurning(
+    walk=(tuple(lit(frame, YELLOW, 18, DOT_SHADOW) for frame in DOT_FRAMES),),
+    idle=tuple(lit(frame, YELLOW, 18, DOT_SHADOW) for frame in DOT_FRAMES),
+)
 
 
 def keyframes(svg: str, name: str) -> list[tuple[str, str]]:
@@ -144,6 +175,62 @@ def first_path(svg: str, name: str) -> set[tuple[int, int]]:
 
 def dark_block(svg: str) -> str:
     return re.search(r"@media \(prefers-color-scheme:dark\)\{(.*?\})\}", svg).group(1)
+
+
+def light_block(svg: str) -> str:
+    return svg[:svg.index("@media")]
+
+
+def fills(css: str, sprite: str) -> dict[int, Color]:
+    body = re.search(rf"\.p-{sprite}\{{([^}}]*)\}}", css).group(1)
+    return {
+        int(index): tuple(int(value[i:i + 2], 16) for i in (0, 2, 4))
+        for index, value in re.findall(r"--c(\d+):#([0-9a-f]{6})", body)
+    }
+
+
+def layer(css: str, name: str) -> tuple[Color, float]:
+    """The fill of the shade or of the shadow on the light page, and how opaque it is."""
+    match = re.search(rf"\.{name}\{{fill:#([0-9a-f]{{6}})(?:;fill-opacity:([\d.]+))?\}}", css)
+    return tuple(int(match.group(1)[i:i + 2], 16) for i in (0, 2, 4)), float(match.group(2) or 1)
+
+
+def shown_frames(svg: str, position: int, sprite: str, dark: bool) -> dict[str, set[Frame]]:
+    """What each walk and the rest of a sprite show, in the colors of a page.
+
+    The light page paints the shadow, the stored frame over it, and the shade
+    over the frame. The dark page leaves the shadow and the shade out.
+    """
+    colors = fills(dark_block(svg) if dark else light_block(svg), sprite)
+    stored = dict(re.findall(r'<g id="([^"]+)">(.*?)</g>', svg))
+    shown = {}
+    groups = re.findall(
+        rf'<g class="s{position}-(d\d|walk|rest)"[^>]*>((?:<path class="shadow" d="[^"]*"/>)?)((?:<use [^>]*/>)+)</g>',
+        svg,
+    )
+    for kind, under, uses in groups:
+        frames = set()
+        for name in re.findall(r'href="#([^"]+)"', uses):
+            grid = blank_frame()
+            if under and not dark:
+                shadow, _ = layer(light_block(svg), "shadow")
+                put(grid, filled(re.search(r'd="([^"]*)"', under).group(1)), shadow)
+            for index, path in re.findall(r'<path class="c(\d+)" d="([^"]*)"/>', stored[name]):
+                put(grid, filled(path), colors[int(index)])
+            for path in [] if dark else re.findall(r'<path class="shade" d="([^"]*)"/>', stored[name]):
+                shade, opacity = layer(light_block(svg), "shade")
+                for x, y in filled(path):
+                    grid[y][x] = tuple(math.floor(c + (s - c) * opacity + 0.5) for c, s in zip(grid[y][x], shade))
+            frames.add(frozen(grid))
+        shown[kind] = frames
+    return shown
+
+
+def expected_frames(sprite: FixtureTurning) -> dict[str, set[Frame]]:
+    walks = {f"d{direction}": set(walk) for direction, walk in enumerate(sprite.walk)}
+    if len(sprite.walk) == 1:
+        walks = {"walk": set(sprite.walk[0])}
+    return {**walks, "rest": set(sprite.idle)}
 
 
 class RenderSceneTest(unittest.TestCase):
@@ -451,6 +538,131 @@ class DirectionTowardTest(unittest.TestCase):
     # Equivalence Class: no walk at all — toward the viewer, not mirrored
     def test_no_walk_faces_the_viewer(self):
         self.assertEqual(direction_toward(0, 0), (0, False))
+
+
+class ShadedSceneTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.svg = render_scene(GROUP, CAST, SETTINGS, TURNING, SHADED)
+        cls.plain = render_scene(GROUP, CAST, SETTINGS, TURNING)
+
+    # Equivalence Class: no sprite with shadows — the scene that the same call without the argument gives
+    def test_scene_without_shadows_is_the_scene_with_depth(self):
+        self.assertEqual(render_scene(GROUP, CAST, SETTINGS, TURNING, {}), self.plain)
+        self.assertNotEqual(self.svg, self.plain)
+
+    # Equivalence Class: shadows for a sprite that has no depth in the scene — the scene without them, because only the frames with depth have shadows
+    def test_shadows_of_a_sprite_without_depth_are_ignored(self):
+        self.assertEqual(render_scene(GROUP, CAST, SETTINGS, {}, SHADED), render_scene(GROUP, CAST, SETTINGS))
+
+    # Equivalence Class: the light page — each walk and the rest of a sprite with shadows show its frames with shadows: the shadow, the frame over it, and the shade over the frame
+    def test_light_page_shows_the_frames_with_shadows(self):
+        for position, name in enumerate(("white_block", "blue_block")):
+            with self.subTest(sprite=name):
+                shown = shown_frames(self.svg, position, css_name(name), dark=False)
+                expected = expected_frames(SHADED[name])
+
+                self.assertIn("rest", shown)
+                self.assertGreater(len(shown), 1)
+                self.assertEqual(shown, {kind: expected[kind] for kind in shown})
+
+    # Equivalence Class: the dark page — each walk and the rest show what the scene without shadows shows there: no shade and no shadow
+    def test_dark_page_shows_the_frames_without_shadows(self):
+        for position, name in enumerate(("white_block", "blue_block")):
+            with self.subTest(sprite=name):
+                shown = shown_frames(self.svg, position, css_name(name), dark=True)
+
+                self.assertIn("rest", shown)
+                self.assertGreater(len(shown), 1)
+                self.assertEqual(shown, shown_frames(self.plain, position, css_name(name), dark=True))
+
+    # Equivalence Class: the rules of the shade and of the shadow — one color and opacity of each for the light page, and the dark page leaves both out of its layout; a scene without shadows has neither
+    def test_shade_and_shadow_are_on_the_light_page_only(self):
+        self.assertIn(".shade{fill:#002472;fill-opacity:0.22}.shadow{fill:#b0ada5}", light_block(self.svg))
+        self.assertTrue(dark_block(self.svg).endswith(".shade,.shadow{display:none}"))
+        self.assertEqual(self.svg.count("display:"), 1)
+        for word in ("shade", "shadow", "display"):
+            with self.subTest(word=word):
+                self.assertNotIn(word, self.plain)
+
+    # Equivalence Class: a stored frame with shadows — its colors, then one path of the shade over them; the shadow is not in it, but under the frames of each walk and of the rest
+    def test_shade_is_in_the_frame_and_the_shadow_under_the_frames(self):
+        stored = re.findall(r'<g id="(x-white-block-[^"]+)">(.*?)</g>', self.svg)
+        walks = re.findall(r'<g class="s0-(?:d\d|rest)"[^>]*>(.*?)<use ', self.svg)
+
+        self.assertTrue(stored)
+        for name, body in stored:
+            with self.subTest(frame=name):
+                self.assertEqual(re.findall(r'<path class="([^"]+)"', body)[-1], "shade")
+                self.assertEqual(body.count('class="shade"'), 1)
+                self.assertNotIn("shadow", body)
+        self.assertTrue(walks)
+        for under in walks:
+            self.assertEqual(re.findall(r'<path class="([^"]+)"', under), ["shadow"])
+
+    # Equivalence Class: two sprites with shadows and the same pixels in other colors — the pixels are stored once, as in the scene without shadows
+    def test_recolored_sprites_with_shadows_share_their_pixels(self):
+        self.assertEqual(self.svg.count("<g id="), self.plain.count("<g id="))
+
+    # Equivalence Class: a sprite with depth and one view, with shadows — its one walk and its rest each have the shadow under their frames, and the light page shows its frames with shadows
+    def test_sprite_with_one_view_has_its_shadows(self):
+        turning = {**TURNING, "dot": ONE_VIEW}
+        svg = render_scene(GROUP, CAST, SETTINGS, turning, {**SHADED, "dot": SHADED_VIEW})
+
+        shown = shown_frames(svg, 2, "dot", dark=False)
+
+        self.assertEqual(shown, expected_frames(SHADED_VIEW))
+        self.assertEqual(
+            shown_frames(svg, 2, "dot", dark=True), shown_frames(render_scene(GROUP, CAST, SETTINGS, turning), 2, "dot", dark=True)
+        )
+
+    # Equivalence Class: frames with shadows that are not the frames with depth in count or in size — an error that names the sprite
+    def test_shadows_that_do_not_fit_the_frames_are_refused(self):
+        good = SHADED["white_block"]
+        short = tuple(row[:-1] for row in good.idle[0])
+        for label, bad in (
+            ("a direction less", FixtureTurning(walk=good.walk[:-1], idle=good.idle)),
+            ("a walk frame less", FixtureTurning(walk=tuple(walk[:-1] for walk in good.walk), idle=good.idle)),
+            ("an idle frame less", FixtureTurning(walk=good.walk, idle=good.idle[:-1])),
+            ("a narrower frame", FixtureTurning(walk=good.walk, idle=(short, good.idle[1]))),
+        ):
+            with self.subTest(shadows=label):
+                with self.assertRaisesRegex(ValueError, "^white_block: "):
+                    render_scene(GROUP, CAST, SETTINGS, TURNING, {**SHADED, "white_block": bad})
+
+    # Equivalence Class: a pixel with shadows that is not its color, its color in shade, or the shadow on an empty pixel — an error that names the sprite and the pixel, because the light page could not show it
+    def test_colors_that_the_light_page_cannot_show_are_refused(self):
+        good = SHADED["white_block"]
+        for label, place, color in (
+            ("another shade", (21, 20), (1, 2, 3)),
+            ("another shadow", (8, 29), (1, 2, 3)),
+            ("the shadow over the body", (15, 20), SHADOW),
+            ("an empty pixel in the body", (15, 20), None),
+        ):
+            grid = [list(row) for row in good.idle[0]]
+            grid[place[1]][place[0]] = color
+            bad = FixtureTurning(walk=good.walk, idle=(frozen(grid), good.idle[1]))
+            with self.subTest(pixel=label):
+                with self.assertRaisesRegex(ValueError, rf"^white_block: pixel \({place[0]}, {place[1]}\) "):
+                    render_scene(GROUP, CAST, SETTINGS, TURNING, {**SHADED, "white_block": bad})
+
+    # Equivalence Class: a shadow that moves between the frames of a walk, where a frame leaves the shadow of another one empty — an error that names the sprite, because a walk has one shadow under its frames
+    def test_shadow_that_moves_in_a_walk_is_refused(self):
+        good = SHADED["white_block"]
+        moved = lit(TURNING["white_block"].walk[4][1], WHITE, 21, frozenset((x, y + 2) for x, y in BLOCK_SHADOW))
+        walk = (*good.walk[:4], (good.walk[4][0], moved), *good.walk[5:])
+
+        with self.assertRaisesRegex(ValueError, "^white_block: its shadow"):
+            render_scene(GROUP, CAST, SETTINGS, TURNING, {**SHADED, "white_block": FixtureTurning(walk=walk, idle=good.idle)})
+
+    # Equivalence Class: a scene with shadows — well-formed, vector only, and every id with a hyphen
+    def test_scene_keeps_the_rules_of_a_flat_scene(self):
+        ElementTree.fromstring(self.svg)
+        self.assertEqual(set(re.findall(r'href="(.)', self.svg)), {"#"})
+        self.assertTrue(all("-" in name for name in re.findall(r' id="([^"]+)"', self.svg)))
+        for word in ("data:", "<image", "url(", "@import", "<script"):
+            with self.subTest(word=word):
+                self.assertNotIn(word, self.svg)
 
 
 class ScenesModuleTest(unittest.TestCase):

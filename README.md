@@ -58,13 +58,32 @@ Each animal has `sprites3d/<name>/walk.gif` and `sprites3d/<name>/idle.gif`. The
 - `idle.gif` has the idle frames in one cell. The animal faces the viewer.
 - `bunny`, `bird`, and `butterfly` have one view, so they do not turn. Their `walk.gif` is 40 by 40 pixels: it holds one cell, which goes to the right. Their `idle.gif` faces right too.
 
-`solid.py` gives a flat frame a depth: each part is as deep as the balls that fit in its flat shape, so a round head becomes a ball and a leg a thin rod. `camera.py` draws that solid as a picture, with flat colors and a line around it, as in the flat sprite. `turning.py` holds the directions, and it lists the animals with depth in `TURNING_CAST`. From the front at eye level, a solid is the flat frame again, pixel for pixel, and a test holds that for every frame.
+`solid.py` gives a flat frame a depth: each part is as deep as the balls that fit in its flat shape, so a round head becomes a ball and a leg a thin rod. `camera.py` draws that solid as a picture, with flat colors and a line around it, as in the flat sprite. Its picture also holds the [shadows](#shadows). `turning.py` holds the directions, and it lists the animals with depth in `TURNING_CAST`. From the front at eye level, a solid is the flat frame again, pixel for pixel, and a test holds that for every frame.
 
 A program can download these files as it downloads the flat ones:
 
 ```
 https://raw.githubusercontent.com/mayone/zoo-sprites/<commit>/sprites3d/<name>/walk.gif
 https://raw.githubusercontent.com/mayone/zoo-sprites/<commit>/sprites3d/<name>/idle.gif
+```
+
+### Shadows
+
+Each animal also has `sprites3d-shaded/<name>/walk.gif` and `sprites3d-shaded/<name>/idle.gif`, in the format of its files in `sprites3d/`. An animal in these files has a shade on its body and a shadow on the ground.
+
+![Each animal with its shadows in the directions of its walk, on the color of a light page](preview3d-shaded.png)
+
+- The files are for a light background. On a dark background, the shade does not show well and the shadow is lighter than the background, so a program shows the files of `sprites3d/` there.
+- A frame of `sprites3d-shaded/` without its shade and its shadow is the frame of `sprites3d/`, pixel for pixel. A program can thus keep the pixels once, with one set of colors for each background: an animal has at most 15 pairs of a color in `sprites3d/` and its color in `sprites3d-shaded/`.
+- The light comes from above and a little from the viewer, not from the left or the right. A mirrored frame is thus the correct picture of the walk to the other side.
+- A fill in shade has the color (0, 36, 114) over it, 22 percent opaque: white becomes (199, 207, 224). A line, and a mark in the color of the line, have no shade.
+- The shadow is an ellipse on the ground in the color (176, 173, 165). It goes around the animal in all the frames of a walk, and one pixel past it on each side. It thus stays still while the animal walks, and on the ground while the animal is in the air in a hop. `owl`, `santa`, `bird`, and `butterfly` fly, so they have no shadow.
+
+`camera.py` finds the shade and the shadow of each picture, `palette.py` holds their colors, and `turning.py` lists the animals with their shadows in `SHADED_CAST`. A program can download these files too:
+
+```
+https://raw.githubusercontent.com/mayone/zoo-sprites/<commit>/sprites3d-shaded/<name>/walk.gif
+https://raw.githubusercontent.com/mayone/zoo-sprites/<commit>/sprites3d-shaded/<name>/idle.gif
 ```
 
 ## Change or add an animal
@@ -79,7 +98,7 @@ python3 -B theme.py
 python3 -B -m unittest discover -p 'test_*.py'
 ```
 
-`draw.py` writes the GIF files in `sprites/` and `sprites3d/`, `preview.png`, and `preview3d.png`, and `theme.py` writes `plugin/zoo-theme/hooks/scenes.js`. A new animal needs no drawing for its 3D sprites. `THIN` in `turning.py` limits the depth of an animal with thin parts, such as the wings of `butterfly`. The same code always writes the same bytes, and a test fails when a file in the repository is not what the code writes. The scripts need Python 3.11 or later and nothing else. Two tests run the `claude` command and skip without it.
+`draw.py` writes the GIF files in `sprites/`, `sprites3d/`, and `sprites3d-shaded/`, `preview.png`, `preview3d.png`, and `preview3d-shaded.png`, and `theme.py` writes `plugin/zoo-theme/hooks/scenes.js`. A new animal needs no drawing for its 3D sprites. `THIN` in `turning.py` limits the depth of an animal with thin parts, such as the wings of `butterfly`. The same code always writes the same bytes, and a test fails when a file in the repository is not what the code writes. The scripts need Python 3.11 or later and nothing else. Two tests run the `claude` command and skip without it.
 
 ## Use in Ghostty
 
@@ -137,7 +156,7 @@ Each new session shows a random area of `theme.toml`. `/zoo` in the Code tab cha
 | `/zoo 2d` | Shows the area flat again, now and in new sessions |
 | `/zoo off` | Turns the background off, now and in new sessions |
 
-In 3D, the animals are the [3D sprites](#3d-sprites): an animal that walks faces where it goes, and an animal that rests faces you. A walk takes the nearest of the nine directions, and the animal turns in one step. `bunny`, `bird`, and `butterfly` have one view, so they turn as in 2D, by a mirror. A new install shows the flat background until `/zoo 3d`.
+In 3D, the animals are the [3D sprites](#3d-sprites): an animal that walks faces where it goes, and an animal that rests faces you. A walk takes the nearest of the nine directions, and the animal turns in one step. In light mode, the animals have their [shadows](#shadows). In dark mode, they have none. `bunny`, `bird`, and `butterfly` have one view, so they turn as in 2D, by a mirror. A new install shows the flat background until `/zoo 3d`.
 
 An area name in `theme.toml` has at most 61 letters, digits, `_` and `-`. It does not end with `-3d`, because the 3D scene of an area has the name of the area and that ending. It is not `off`, `random`, `2d`, or `3d` either: `/zoo` takes these words as commands, in any case.
 
@@ -149,4 +168,4 @@ To remove the background, delete `.claude/skills/zoo-theme` in your home folder 
 
 ## License
 
-The code is under the MIT License (`LICENSE`). The sprites are dedicated to the public domain under CC0 1.0 (`LICENSE-SPRITES`): the GIF files in `sprites/` and `sprites3d/`, `preview.png`, `preview3d.png`, the pixel art in the source files, and the scenes in `plugin/zoo-theme/hooks/scenes.js`. `plugin/zoo-theme/hooks/make-colors.js` and `make-colors.d.ts` come from the Claude Code mod documentation, unchanged, and neither license covers them.
+The code is under the MIT License (`LICENSE`). The sprites are dedicated to the public domain under CC0 1.0 (`LICENSE-SPRITES`): the GIF files in `sprites/`, `sprites3d/`, and `sprites3d-shaded/`, `preview.png`, `preview3d.png`, `preview3d-shaded.png`, the pixel art in the source files, and the scenes in `plugin/zoo-theme/hooks/scenes.js`. `plugin/zoo-theme/hooks/make-colors.js` and `make-colors.d.ts` come from the Claude Code mod documentation, unchanged, and neither license covers them.
