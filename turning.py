@@ -114,9 +114,9 @@ def _shadow(frames: tuple[Frame, ...], faces_viewer: bool, thickest: float | Non
 
 @cache
 def _view(
-    frame: Frame, faces_viewer: bool, thickest: float | None, at: int, shot: Shot, shadow: frozenset[Spot]
+    frame: Frame, faces_viewer: bool, thickest: float | None, at: int, shot: Shot, shadow: frozenset[Spot], lift: int
 ) -> Picture:
-    return picture(_solid(frame, faces_viewer, thickest), at, shot, shadow)
+    return picture(_solid(frame, faces_viewer, thickest), at, shot, shadow, lift)
 
 
 def pictures_of(name: str, character: Character) -> tuple[tuple[tuple[Picture, ...], ...], tuple[Picture, ...]]:
@@ -132,9 +132,9 @@ def pictures_of(name: str, character: Character) -> tuple[tuple[tuple[Picture, .
         return frozenset() if character.flies else _shadow(frames, faces_viewer, thickest)
 
     def view(
-        frame: Frame, faces_viewer: bool, at: int, turn: tuple[float, float], under: frozenset[Spot]
+        frame: Frame, faces_viewer: bool, at: int, turn: tuple[float, float], under: frozenset[Spot], lift: int = 0
     ) -> Picture:
-        return _view(frame, faces_viewer, thickest, at, Shot(turn, PITCH, SIDE, AXIS, GROUND), under)
+        return _view(frame, faces_viewer, thickest, at, Shot(turn, PITCH, SIDE, AXIS, GROUND), under, lift)
 
     try:
         if name not in NEW_STYLE:
@@ -144,8 +144,6 @@ def pictures_of(name: str, character: Character) -> tuple[tuple[tuple[Picture, .
                 tuple(view(frame, False, idle_pivot, AS_DRAWN, idle_shadow) for frame in character.idle),
             )
         side_shadow, idle_shadow = shadow(character.walk, False), shadow(character.idle, True)
-        # The side drawing has the walk. The front drawing stands, so its directions repeat one picture, with the
-        # shadow of that picture alone: another frame of the idle can reach further, as the open tail of the peacock
         front_shadow = shadow((character.idle[0],), True)
         return (
             tuple(
@@ -154,8 +152,10 @@ def pictures_of(name: str, character: Character) -> tuple[tuple[tuple[Picture, .
                     for frame in character.walk
                 )
                 if direction in FROM_THE_SIDE
-                else (view(character.idle[0], True, idle_pivot, turn_of(direction, True), front_shadow),)
-                * len(character.walk)
+                else tuple(
+                    view(character.idle[0], True, idle_pivot, turn_of(direction, True), front_shadow, number % 2)
+                    for number in range(len(character.walk))
+                )
                 for direction in range(DIRECTIONS)
             ),
             tuple(view(frame, True, idle_pivot, turn_of(0, True), idle_shadow) for frame in character.idle),
