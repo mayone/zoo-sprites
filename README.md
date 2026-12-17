@@ -54,7 +54,7 @@ Each animal has `sprites3d/<name>/walk.gif` and `sprites3d/<name>/idle.gif`. The
 
 - A cell is 40 by 40 pixels. The camera looks down from 25 degrees, so the near end of an animal goes below the ground, and its far end above its flat place. The animal turns around the left edge of column 20, and the ground is the top edge of row 33.
 - `walk.gif` is 360 by 40 pixels. Each of its frames holds 9 cells side by side, one for each direction of the walk. The animal of cell `k` walks toward `k` times 22.5 degrees in the picture: cell 0 comes toward the viewer, cell 4 goes to the right, and cell 8 goes away. A program that shows the frames mirrors them for the directions to the left.
-- Cells 3, 4, and 5 show the side view of each walk frame, so the animal walks in them. The other cells show the front view of the first idle frame, because the side view gets narrow when it turns farther. The animal stands in them, and they are the same in every frame.
+- Cells 3, 4, and 5 show the side view of each walk frame, so the animal walks in them. The other cells show the front view of the first idle frame, because the side view gets narrow when it turns farther. In them, the animal is one pixel higher in every second frame, so it bobs as it walks.
 - `idle.gif` has the idle frames in one cell. The animal faces the viewer.
 - `bunny`, `bird`, and `butterfly` have one view, so they do not turn. Their `walk.gif` is 40 by 40 pixels: it holds one cell, which goes to the right. Their `idle.gif` faces right too.
 
@@ -77,7 +77,7 @@ Each animal also has `sprites3d-shaded/<name>/walk.gif` and `sprites3d-shaded/<n
 - A frame of `sprites3d-shaded/` without its shade and its shadow is the frame of `sprites3d/`, pixel for pixel. A program can thus keep the pixels once, with one set of colors for each background: an animal has at most 15 pairs of a color in `sprites3d/` and its color in `sprites3d-shaded/`.
 - The light comes from above and a little from the viewer, not from the left or the right. A mirrored frame is thus the correct picture of the walk to the other side.
 - A fill in shade has the color (0, 36, 114) over it, 22 percent opaque: white becomes (199, 207, 224). A line, and a mark in the color of the line, have no shade.
-- The shadow is an ellipse on the ground in the color (176, 173, 165). It goes around the animal in all the frames of a walk, and one pixel past it on each side. It thus stays still while the animal walks, and on the ground while the animal is in the air in a hop. `owl`, `santa`, `bird`, and `butterfly` fly, so they have no shadow.
+- The shadow is an ellipse on the ground in the color (176, 173, 165). It goes around the animal in all the frames of a walk, and one pixel past it on each side. It thus stays still while the animal walks, and on the ground while the animal is in the air in a hop, or one pixel higher in a bob. `owl`, `santa`, `bird`, and `butterfly` fly, so they have no shadow.
 
 `camera.py` finds the shade and the shadow of each picture, `palette.py` holds their colors, and `turning.py` lists the animals with their shadows in `SHADED_CAST`. A program can download these files too:
 
