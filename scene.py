@@ -265,9 +265,22 @@ def layers(frame: Indexed, side: int) -> tuple[tuple[int, str], ...]:
     return shortest(frozenset(pixels))[1] if pixels else ()
 
 
+def one_pixel_higher(frame: Stored, side: int) -> Stored | None:
+    colors, shade = frame
+    if any(colors[:side]):
+        return None
+    return colors[side:] + (0,) * side, frozenset((x, y - 1) for x, y in shade)
+
+
 def frame_markup(shape: Shape, number: int) -> str:
     frame, shade = shape.frames[number]
     if shape.solid:
+        for lower in range(number):
+            if one_pixel_higher(shape.frames[lower], shape.side) == shape.frames[number]:
+                return (
+                    f'<g id="{shape.name}-f{number}" transform="translate(0 -1)">'
+                    f'<use href="#{shape.name}-f{lower}"/></g>'
+                )
         # A frame of a solid is larger than a flat frame, and layers keep a 3D scene under the limit of the app
         drawn = layers(frame, shape.side)
     else:
