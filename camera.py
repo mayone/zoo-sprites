@@ -62,7 +62,9 @@ class Picture:
     shadow: frozenset[Point]
 
 
-def picture(solid: Solid, pivot: int, shot: Shot, shadow: Collection[Spot] = frozenset()) -> Picture:
+def picture(
+    solid: Solid, pivot: int, shot: Shot, shadow: Collection[Spot] = frozenset(), lift: int = 0
+) -> Picture:
     """Draw a solid as the flat sprite is drawn: flat colors, and a line around it. Find its shade and its shadow too.
 
     The left edge of the column `pivot` of the drawing is on the axis. Each
@@ -73,7 +75,7 @@ def picture(solid: Solid, pivot: int, shot: Shot, shadow: Collection[Spot] = fro
     no pixel next to it is. `shadow` holds the spots of the ground in shadow,
     and an empty pixel shows the shadow where its ray meets one of them.
     """
-    seen = _first_voxels(solid, pivot, shot)
+    seen = {(x, y - lift): first for (x, y), first in _first_voxels(solid, pivot, shot).items()}
     lines = set()
     for (x, y), (depth, _, kind, _) in seen.items():
         for right, down in NEIGHBORS:
