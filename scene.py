@@ -372,7 +372,7 @@ def frame_uses(
         places = "".join(str(place) for place, frame in enumerate(order) if frame == wanted)
         name = f"{shape.name}-{kind}{places if by_place else wanted}"
         if len(set(order)) > 1:
-            seconds = number(len(order) / FRAMES_PER_SECOND)
+            seconds = f"{len(order) / FRAMES_PER_SECOND:g}"
             styles[name] = (
                 frame_keyframes(f"k-{name}", order, wanted)
                 + f".{name}{{animation:k-{name} {seconds}s step-end infinite}}"

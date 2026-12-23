@@ -81,6 +81,15 @@ def turning_block(body: Color) -> FixtureTurning:
     )
 
 
+def four_step_block(body: Color) -> FixtureTurning:
+    walks = []
+    for direction in range(9):
+        contact, step, other_step = (pointer(body, direction, lift) for lift in (0, 1, 2))
+        walks.append((contact, step, contact, other_step if direction in (3, 4, 5) else step))
+    stand, blink = block(body), block(body, eyes=False)
+    return FixtureTurning(walk=tuple(walks), idle=(stand, stand, blink, stand, stand, stand, blink, stand))
+
+
 TURNING = {"white_block": turning_block(WHITE), "blue_block": turning_block(BLUE)}
 ONE_VIEW = FixtureTurning(walk=(DOT_FRAMES,), idle=DOT_FRAMES)
 # The colors of the light: a fill in shade, and the shadow on the ground
@@ -119,6 +128,14 @@ SHADED_VIEW = FixtureTurning(
 def keyframes(svg: str, name: str) -> list[tuple[str, str]]:
     body = re.search(rf"@keyframes k-{name}\{{(.*?\}})\}}", svg).group(1)
     return re.findall(r"([\d.]+%)\{([^}]*)\}", body)
+
+
+def shown_at(svg: str, use: ElementTree.Element, seconds: float) -> bool:
+    cycle = re.search(rf"\.{use.get('class')}\{{animation:k-(\S+) ([\d.]+)s step-end infinite\}}", svg)
+    if cycle is None:
+        return use.get("visibility") != "hidden"
+    percent = 100 * (seconds % float(cycle.group(2))) / float(cycle.group(2))
+    return [value for at, value in keyframes(svg, cycle.group(1)) if float(at[:-1]) <= percent][-1] == "visibility:visible"
 
 
 def legs(svg: str, position: int) -> list[tuple[str, str, int]]:
@@ -490,6 +507,38 @@ class TurningSceneTest(unittest.TestCase):
         for word in ("data:", "<image", "url(", "@import", "<script"):
             with self.subTest(word=word):
                 self.assertNotIn(word, self.svg)
+
+
+class FrameCycleTest(unittest.TestCase):
+    def test_each_walk_and_rest_shows_its_frames_in_order_for_an_eighth_of_a_second_each(self):
+        turning = {"white_block": four_step_block(WHITE), "blue_block": turning_block(BLUE)}
+        svg = render_scene(GROUP, CAST, SETTINGS, turning)
+        painted = painted_frames(svg)
+        frames = [
+            {"rest": sprite.idle, **{f"d{direction}": walk for direction, walk in enumerate(sprite.walk)}}
+            for sprite in turning.values()
+        ]
+        frames.append({"rest": DOT_FRAMES, "walk": DOT_FRAMES})
+        played = []
+        for group in ElementTree.fromstring(svg).iter(f"{SVG}g"):
+            place = re.fullmatch(r"s(\d)-(d\d|walk|rest)", group.get("class", ""))
+            if not place:
+                continue
+            cycle = frames[int(place.group(1))][place.group(2)]
+            played.append((int(place.group(1)), len(cycle)))
+            for eighth, part in itertools.product(range(8), (0.01, 0.99)):
+                with self.subTest(group=place.group(), eighth=eighth, part=part):
+                    shown = [
+                        painted[use.get("href")[1:]]
+                        for use in group.findall(f"{SVG}use")
+                        if shown_at(svg, use, (eighth + part) / 8)
+                    ]
+                    expected = [
+                        [0 if pixel is None else 1 if pixel == OUTLINE else 2 for pixel in row]
+                        for row in cycle[eighth % len(cycle)]
+                    ]
+                    self.assertEqual(shown, [expected])
+        self.assertEqual(set(played), {(0, 4), (0, 8), (1, 2), (2, 2)})
 
 
 class OutlineTest(unittest.TestCase):
