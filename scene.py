@@ -357,20 +357,13 @@ def frame_keyframes(name: str, order: Sequence[int], wanted: int) -> str:
     return f"@keyframes {name}{{{''.join(stops)}}}"
 
 
-def frame_uses(
-    shape: Shape,
-    kind: str,
-    order: Sequence[int],
-    styles: dict[str, str],
-    used: set[tuple[str, int]],
-    by_place: bool = False,
-) -> str:
+def frame_uses(shape: Shape, order: Sequence[int], styles: dict[str, str], used: set[tuple[str, int]]) -> str:
     uses = []
     used.update((shape.name, wanted) for wanted in order)
     for wanted in dict.fromkeys(order):
         rest = "" if wanted == order[0] else ' visibility="hidden"'
         places = "".join(str(place) for place, frame in enumerate(order) if frame == wanted)
-        name = f"{shape.name}-{kind}{places if by_place else wanted}"
+        name = f"f{len(order)}-{places}"
         if len(set(order)) > 1:
             seconds = f"{len(order) / FRAMES_PER_SECOND:g}"
             styles[name] = (
@@ -443,18 +436,18 @@ def sprite_markup(
     if shape.turns:
         walking_frames = "".join(
             f'<g class="s{position}-d{direction}" opacity="0">{shadow_markup(shape.walk_shadows[direction])}'
-            f'{frame_uses(shape, "t", shape.turns[direction], styles, used, by_place=True)}</g>'
+            f"{frame_uses(shape, shape.turns[direction], styles, used)}</g>"
             for direction in sorted(toward)
         )
     else:
         walking_frames = (
             f'<g class="s{position}-walk" opacity="0">{shadow_markup(shape.walk_shadows[0])}'
-            f'{frame_uses(shape, "w", shape.walk, styles, used)}</g>'
+            f"{frame_uses(shape, shape.walk, styles, used)}</g>"
         )
     body = (
         f'<g class="s{position}-turn"><g transform="scale({number(settings.scale)})">'
         f"{walking_frames}"
-        f'<g class="s{position}-rest">{shadow_markup(shape.idle_shadow)}{frame_uses(shape, "i", shape.idle, styles, used)}</g>'
+        f'<g class="s{position}-rest">{shadow_markup(shape.idle_shadow)}{frame_uses(shape, shape.idle, styles, used)}</g>'
         "</g></g>"
     )
     if flies:

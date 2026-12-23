@@ -470,13 +470,6 @@ class TurningSceneTest(unittest.TestCase):
 
                     self.assertEqual(first_path(self.svg, name), opaque)
 
-    # Equivalence Class: the frame cycle of the walks — one set of keyframes for each place in the cycle, shared by every direction
-    def test_directions_share_the_keyframes_of_the_walk_cycle(self):
-        cycles = set(re.findall(r"@keyframes (k-x-white-block-[a-z0-9]+)\{", self.svg))
-        walking = {name for name in cycles if not re.fullmatch(r"k-x-white-block-i\d+", name)}
-
-        self.assertEqual(len(walking), 2)
-
     # Equivalence Class: a sprite without depth next to sprites with depth — one walk group and one rest group, as in the flat scene
     def test_flat_sprite_keeps_its_one_walk(self):
         self.assertEqual(len(self.groups(r"^s2-walk$")), 1)
@@ -510,17 +503,25 @@ class TurningSceneTest(unittest.TestCase):
 
 
 class FrameCycleTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.turning = {"white_block": four_step_block(WHITE), "blue_block": turning_block(BLUE)}
+        cls.svg = render_scene(GROUP, CAST, SETTINGS, cls.turning)
+
+    def test_all_sprites_and_directions_share_the_keyframes_of_the_same_places_in_a_cycle(self):
+        cycles = re.findall(r"\{animation:\S+ ([\d.]+)s step-end infinite\}", self.svg)
+
+        self.assertEqual({seconds: cycles.count(seconds) for seconds in cycles}, {"0.25": 2, "0.5": 4, "1": 2})
+
     def test_each_walk_and_rest_shows_its_frames_in_order_for_an_eighth_of_a_second_each(self):
-        turning = {"white_block": four_step_block(WHITE), "blue_block": turning_block(BLUE)}
-        svg = render_scene(GROUP, CAST, SETTINGS, turning)
-        painted = painted_frames(svg)
+        painted = painted_frames(self.svg)
         frames = [
             {"rest": sprite.idle, **{f"d{direction}": walk for direction, walk in enumerate(sprite.walk)}}
-            for sprite in turning.values()
+            for sprite in self.turning.values()
         ]
         frames.append({"rest": DOT_FRAMES, "walk": DOT_FRAMES})
         played = []
-        for group in ElementTree.fromstring(svg).iter(f"{SVG}g"):
+        for group in ElementTree.fromstring(self.svg).iter(f"{SVG}g"):
             place = re.fullmatch(r"s(\d)-(d\d|walk|rest)", group.get("class", ""))
             if not place:
                 continue
@@ -531,7 +532,7 @@ class FrameCycleTest(unittest.TestCase):
                     shown = [
                         painted[use.get("href")[1:]]
                         for use in group.findall(f"{SVG}use")
-                        if shown_at(svg, use, (eighth + part) / 8)
+                        if shown_at(self.svg, use, (eighth + part) / 8)
                     ]
                     expected = [
                         [0 if pixel is None else 1 if pixel == OUTLINE else 2 for pixel in row]
