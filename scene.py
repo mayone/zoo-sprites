@@ -272,10 +272,10 @@ def one_pixel_higher(frame: Stored, side: int) -> Stored | None:
     return colors[side:] + (0,) * side, frozenset((x, y - 1) for x, y in shade)
 
 
-def frame_markup(shape: Shape, number: int) -> str:
+def frame_markup(shape: Shape, number: int, stored: Sequence[int]) -> str:
     frame, shade = shape.frames[number]
     if shape.solid:
-        for lower in range(number):
+        for lower in stored[:stored.index(number)]:
             if one_pixel_higher(shape.frames[lower], shape.side) == shape.frames[number]:
                 return (
                     f'<g id="{shape.name}-f{number}" transform="translate(0 -1)">'
@@ -551,12 +551,10 @@ def render_scene(
         + f".hover{{animation:k-hover {HOVER_SECONDS:.2f}s ease-in-out infinite}}"
         + "".join(styles.values())
     )
-    frames = "".join(
-        frame_markup(shape, index)
-        for shape in by_pixels.values()
-        for index in range(len(shape.frames))
-        if (shape.name, index) in used
-    )
+    frames = ""
+    for shape in by_pixels.values():
+        stored_numbers = sorted(index for name, index in used if name == shape.name)
+        frames += "".join(frame_markup(shape, index, stored_numbers) for index in stored_numbers)
     faded = "".join(f'<g opacity="{settings.opacity}">{sprite}</g>' for sprite in sprites)
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {VIEW[0]} {VIEW[1]}" '

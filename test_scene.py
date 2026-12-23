@@ -444,6 +444,16 @@ class TurningSceneTest(unittest.TestCase):
         self.assertNotRegex(svg, r'<g id="x-white-block-f\d+" transform=')
         self.assertIn(tuple(tuple(numbers.get(pixel, 0) for pixel in row) for row in cut), painted)
 
+    def test_frame_above_a_frame_of_a_direction_that_no_leg_takes_keeps_its_own_paths(self):
+        unused = min(set(range(9)) - {direction for _, _, direction in legs(self.svg, 0)})
+        above = pointer(WHITE, unused, lift=2)
+        sprite = FixtureTurning(walk=TURNING["white_block"].walk, idle=(above, block(WHITE, eyes=False)))
+
+        svg = render_scene(GROUP, CAST, SETTINGS, {**TURNING, "white_block": sprite})
+
+        self.assertNotIn(f"s0-d{unused}", svg)
+        self.assertEqual(set(re.findall(r'href="#([^"]+)"', svg)), set(re.findall(r'<g id="([^"]+)"', svg)))
+
     # Equivalence Class: the stored frames of a sprite with depth — painted path after path, they are the frames of its walks and of its idle, in the colors of its palette
     def test_stored_frames_paint_the_pixels_of_the_sprite(self):
         sprite = TURNING["white_block"]
