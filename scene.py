@@ -265,22 +265,9 @@ def layers(frame: Indexed, side: int) -> tuple[tuple[int, str], ...]:
     return shortest(frozenset(pixels))[1] if pixels else ()
 
 
-def one_pixel_higher(frame: Stored, side: int) -> Stored | None:
-    colors, shade = frame
-    if any(colors[:side]):
-        return None
-    return colors[side:] + (0,) * side, frozenset((x, y - 1) for x, y in shade)
-
-
-def frame_markup(shape: Shape, number: int, stored: Sequence[int]) -> str:
+def frame_markup(shape: Shape, number: int) -> str:
     frame, shade = shape.frames[number]
     if shape.solid:
-        for lower in stored[:stored.index(number)]:
-            if one_pixel_higher(shape.frames[lower], shape.side) == shape.frames[number]:
-                return (
-                    f'<g id="{shape.name}-f{number}" transform="translate(0 -1)">'
-                    f'<use href="#{shape.name}-f{lower}"/></g>'
-                )
         # A frame of a solid is larger than a flat frame, and layers keep a 3D scene under the limit of the app
         drawn = layers(frame, shape.side)
     else:
@@ -293,6 +280,28 @@ def frame_markup(shape: Shape, number: int, stored: Sequence[int]) -> str:
         # The light page lays the shade over the colors, and the dark page leaves it out
         paths += f'<path class="shade" d="{outline(shade)}"/>'
     return f'<g id="{shape.name}-f{number}">{paths}</g>'
+
+
+def at_the_top(frame: Stored, side: int) -> tuple[Stored, int]:
+    colors, shade = frame
+    top = next((place for place, color in enumerate(colors) if color), 0) // side
+    return (colors[top * side:] + (0,) * (top * side), frozenset((x, y - top) for x, y in shade)), top
+
+
+def frames_markup(shape: Shape, numbers: Iterable[int]) -> str:
+    markup = ""
+    first: dict[Stored, tuple[int, int]] = {}
+    for number in sorted(numbers):
+        picture, top = at_the_top(shape.frames[number], shape.side)
+        same, same_top = first.setdefault(picture, (number, top))
+        if shape.solid and same != number:
+            markup += (
+                f'<g id="{shape.name}-f{number}" transform="translate(0 {top - same_top})">'
+                f'<use href="#{shape.name}-f{same}"/></g>'
+            )
+        else:
+            markup += frame_markup(shape, number)
+    return markup
 
 
 def shadow_markup(shadow: frozenset[Point]) -> str:
@@ -551,10 +560,9 @@ def render_scene(
         + f".hover{{animation:k-hover {HOVER_SECONDS:.2f}s ease-in-out infinite}}"
         + "".join(styles.values())
     )
-    frames = ""
-    for shape in by_pixels.values():
-        stored_numbers = sorted(index for name, index in used if name == shape.name)
-        frames += "".join(frame_markup(shape, index, stored_numbers) for index in stored_numbers)
+    frames = "".join(
+        frames_markup(shape, (index for name, index in used if name == shape.name)) for shape in by_pixels.values()
+    )
     faded = "".join(f'<g opacity="{settings.opacity}">{sprite}</g>' for sprite in sprites)
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {VIEW[0]} {VIEW[1]}" '

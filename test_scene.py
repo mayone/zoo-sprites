@@ -176,13 +176,18 @@ def filled(path: str) -> set[tuple[int, int]]:
 
 def stored_paths(svg: str) -> dict[str, list[tuple[str, set[tuple[int, int]]]]]:
     stored = {}
-    for name, moved_up, body in re.findall(r'<g id="([^"]+)"( transform="translate\(0 -1\)")?>(.*?)</g>', svg):
-        if moved_up:
-            lower = re.fullmatch(r'<use href="#([^"]+)"/>', body).group(1)
-            stored[name] = [(kind, {(x, y - 1) for x, y in pixels}) for kind, pixels in stored[lower]]
+    for name, down, body in re.findall(r'<g id="([^"]+)"(?: transform="translate\(0 (-?\d+)\)")?>(.*?)</g>', svg):
+        if down:
+            first = re.fullmatch(r'<use href="#([^"]+)"/>', body).group(1)
+            stored[name] = [(kind, {(x, y + int(down)) for x, y in pixels}) for kind, pixels in stored[first]]
         else:
             stored[name] = [(kind, filled(path)) for kind, path in re.findall(r'<path class="([^"]+)" d="([^"]*)"/>', body)]
     return stored
+
+
+def moved_frames(svg: str) -> dict[str, tuple[str, int]]:
+    found = re.findall(r'<g id="([^"]+)" transform="translate\(0 (-?\d+)\)"><use href="#([^"]+)"/></g>', svg)
+    return {name: (first, int(down)) for name, down, first in found}
 
 
 def color_paths(paths: list[tuple[str, set[tuple[int, int]]]]) -> list[tuple[int, set[tuple[int, int]]]]:
@@ -256,7 +261,7 @@ def shown_frames(svg: str, position: int, sprite: str, dark: bool) -> dict[str, 
     return shown
 
 
-def standing_and_raised(svg: str, position: int) -> list[tuple[str, ...]]:
+def frames_of_walks(svg: str, position: int) -> list[tuple[str, ...]]:
     return [
         (group.get("class"), *(use.get("href")[1:] for use in group.findall(f"{SVG}use")))
         for group in ElementTree.fromstring(svg).iter(f"{SVG}g")
@@ -419,13 +424,18 @@ class TurningSceneTest(unittest.TestCase):
         self.assertEqual(len(stored), 2 * len(directions) + 2 + 2)
         self.assertEqual({href[1:] for href in re.findall(r'href="([^"]+)"', self.svg)}, set(stored))
 
-    def test_frame_one_pixel_above_another_frame_is_stored_as_that_frame_moved_up(self):
-        walks = standing_and_raised(self.svg, 0)
+    def test_frame_at_another_height_is_stored_as_the_first_frame_moved(self):
+        for first_lift, second_lift, down in ((0, 1, -1), (0, 3, -3), (2, 0, 2)):
+            walk = tuple(tuple(pointer(WHITE, direction, lift) for lift in (first_lift, second_lift)) for direction in range(9))
+            sprite = FixtureTurning(walk=walk, idle=TURNING["white_block"].idle)
 
-        self.assertTrue(walks)
-        for walk, standing, raised in walks:
-            with self.subTest(walk=walk):
-                self.assertIn(f'<g id="{raised}" transform="translate(0 -1)"><use href="#{standing}"/></g>', self.svg)
+            svg = render_scene(GROUP, CAST, SETTINGS, {**TURNING, "white_block": sprite})
+            walks = frames_of_walks(svg, 0)
+
+            self.assertTrue(walks)
+            for name, first, second in walks:
+                with self.subTest(walk=name, down=down):
+                    self.assertEqual(moved_frames(svg).get(second), (first, down))
 
     def test_frame_above_a_frame_that_touches_the_top_keeps_its_own_paths(self):
         touching = pointer(WHITE, 0, lift=11)
@@ -710,14 +720,24 @@ class ShadedSceneTest(unittest.TestCase):
     def test_recolored_sprites_with_shadows_share_their_pixels(self):
         self.assertEqual(self.svg.count("<g id="), self.plain.count("<g id="))
 
-    def test_frame_with_shade_one_pixel_above_another_frame_is_stored_as_that_frame_moved_up(self):
-        walks = standing_and_raised(self.svg, 0)
+    def test_frame_with_the_same_shade_at_another_height_is_stored_as_the_first_frame_moved(self):
+        walks = frames_of_walks(self.svg, 0)
 
         self.assertTrue(walks)
         self.assertIn('class="shade"', self.svg)
-        for walk, standing, raised in walks:
-            with self.subTest(walk=walk):
-                self.assertIn(f'<g id="{raised}" transform="translate(0 -1)"><use href="#{standing}"/></g>', self.svg)
+        for name, first, second in walks:
+            with self.subTest(walk=name):
+                self.assertEqual(moved_frames(self.svg).get(second), (first, -1))
+
+    def test_frame_with_another_shade_at_another_height_keeps_its_own_paths(self):
+        plain, good = TURNING["white_block"], SHADED["white_block"]
+        walk = tuple((first, lit(raised, WHITE, 20, BLOCK_SHADOW)) for (first, _), (_, raised) in zip(good.walk, plain.walk))
+        sprite = FixtureTurning(walk=walk, idle=good.idle)
+
+        svg = render_scene(GROUP, CAST, SETTINGS, TURNING, {**SHADED, "white_block": sprite})
+        shown = shown_frames(svg, 0, "white-block", dark=False)
+
+        self.assertEqual(shown, {kind: expected_frames(sprite)[kind] for kind in shown})
 
     # Equivalence Class: a sprite with depth and one view, with shadows — its one walk and its rest each have the shadow under their frames, and the light page shows its frames with shadows
     def test_sprite_with_one_view_has_its_shadows(self):
