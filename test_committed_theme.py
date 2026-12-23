@@ -4,9 +4,10 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from collections import Counter
 from pathlib import Path
 
-from theme import main, write_scenes
+from theme import load_theme, main, write_scenes
 
 ROOT = Path(__file__).parent
 PLUGIN = ROOT / "plugin" / "zoo-theme"
@@ -14,6 +15,15 @@ SCENES = PLUGIN / "hooks" / "scenes.js"
 
 
 class CommittedThemeTest(unittest.TestCase):
+    # Equivalence Class: the areas of theme.toml — each animal at most once in the walk and fly lists of an area
+    def test_no_area_repeats_an_animal(self):
+        _, areas = load_theme(ROOT / "theme.toml", {path.name for path in (ROOT / "sprites").iterdir()})
+
+        for area in areas:
+            with self.subTest(area=area.name):
+                counts = Counter(area.walk + area.fly)
+                self.assertEqual([name for name, count in counts.items() if count > 1], [])
+
     # Equivalence Class: the file in the repository — scenes.js has the text theme.py writes for the cast and theme.toml
     def test_committed_scenes_are_current(self):
         from characters import CAST
