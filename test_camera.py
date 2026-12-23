@@ -248,6 +248,30 @@ class LightTest(unittest.TestCase):
         self.assertEqual(spots, ground_shadow([standing]))
         self.assertLess(below, above)
 
+    def test_lift_moves_the_picture_up_and_leaves_the_shadow_on_the_ground(self):
+        solid = solid_of(BLOCK, False)
+        spots = ground_shadow([solid])
+
+        image = picture(solid, 16, shot(AS_DRAWN, PITCH), spots, lift=1)
+
+        self.assertEqual(picture({}, 16, shot(AS_DRAWN, PITCH), spots).shadow, spans({32: (17, 23), 33: (17, 23)}))
+        self.assertEqual(lit_rows(image, (17, 23), (25, 33)), [
+            ".#####.",
+            "#ttttt#",
+            "#ttttt#",
+            "#ttttt#",
+            "#ttttt#",
+            "#TTTTT#",
+            ".#TTT#.",
+            "~~###~~",
+            "~~~~~~~",
+        ])
+        self.assertEqual({(x, y) for x, y in shown(image) if not (17 <= x <= 23 and 25 <= y <= 33)}, set())
+
+    def test_lift_above_the_canvas_is_an_error(self):
+        with self.assertRaisesRegex(ValueError, r"pixel \(\d+, -1\) is outside the 40x40 canvas"):
+            picture(solid_of(BLOCK, False), 16, shot(AS_DRAWN, PITCH), lift=27)
+
     # Equivalence Class: the pixels in shade of the fixtures from four sides — each has a pixel in shade above, below, left or right of it
     def test_no_pixel_in_shade_stands_alone(self):
         for name, frame, faces_viewer, at in (("block", BLOCK, False, 16), ("two", TWO, False, 16), ("face", FACE, True, 11)):

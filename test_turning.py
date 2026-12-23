@@ -1,5 +1,6 @@
 import ast
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
@@ -60,6 +61,21 @@ def opaque(frame):
 
 def mirrored(frame):
     return tuple(tuple(reversed(row)) for row in frame)
+
+
+def raised(frame, lift):
+    return frame[lift:] + ((None,) * len(frame[0]),) * lift
+
+
+def front_lifts(name):
+    return {"seal": (0, 1, 0, 0), "kangaroo": (0, 0, 3, 0), "owl": (0, 0), "santa": (0, 0)}.get(name, (0, 1, 0, 1))
+
+
+def body_of(frame, shaded):
+    return tuple(
+        tuple(shown if color is not None else None for color, shown in zip(row, shaded_row))
+        for row, shaded_row in zip(frame, shaded)
+    )
 
 
 def drawings(name):
@@ -160,8 +176,7 @@ class TurningCastTest(unittest.TestCase):
                 for frame in every_frame(turning):
                     self.assertEqual([len(row) for row in frame], [40] * 40)
 
-    # Equivalence Class: the directions of a new animal — the three around the right walk as the side drawing does, and the others stand as the front drawing does
-    def test_side_drawing_walks_and_front_drawing_stands(self):
+    def test_side_drawing_walks_and_front_drawing_rises_with_the_steps_of_the_animal(self):
         for name in NEW_STYLE:
             character, thickest = CAST[name], THIN.get(name)
             for direction, walk in enumerate(TURNING_CAST[name].walk):
@@ -175,8 +190,16 @@ class TurningCastTest(unittest.TestCase):
                     else:
                         shot = Shot(turn_of(direction, True), PITCH, SIDE, AXIS, GROUND)
                         front = picture(solid_of(character.idle[0], True, thickest), pivot(character.idle), shot).frame
-                        expected = (front,) * len(character.walk)
+                        expected = tuple(raised(front, lift) for lift in front_lifts(name))
                     self.assertEqual(walk, expected)
+
+    def test_front_drawing_of_a_hop_rises_as_high_as_the_side_drawing_is_above_the_ground(self):
+        crouch, launch, flight, land = CAST["kangaroo"].walk
+        jumper = replace(CAST["kangaroo"], walk=(crouch, launch, raised(flight, 1), land))
+
+        walk = turning_of("kangaroo", jumper).walk[0]
+
+        self.assertEqual(walk, tuple(raised(walk[0], lift) for lift in (0, 0, 4, 0)))
 
     # Equivalence Class: a new animal that walks toward the viewer — the picture of its first idle frame
     def test_walk_toward_the_viewer_is_the_first_idle_frame(self):
@@ -355,8 +378,7 @@ class ShadedCastTest(unittest.TestCase):
                     for frame, shadow in zip(frames, shadows):
                         self.assertLessEqual(everywhere - shadow, opaque(frame))
 
-    # Equivalence Class: a walk toward or away from the viewer — one picture of the front drawing, so the shadow goes around that picture alone, and not around a frame of the idle that reaches further, as the open tail of the peacock
-    def test_shadow_of_a_front_walk_goes_around_its_picture(self):
+    def test_shadow_of_a_front_walk_is_the_ground_shadow_of_its_picture_where_the_animal_leaves_it_bare(self):
         for name in NEW_STYLE:
             character = CAST[name]
             front = solid_of(character.idle[0], True, THIN.get(name))
@@ -366,10 +388,20 @@ class ShadedCastTest(unittest.TestCase):
                     continue
                 with self.subTest(name=name, direction=direction):
                     shot = Shot(turn_of(direction, True), PITCH, SIDE, AXIS, GROUND)
-                    expected = picture(front, pivot(character.idle), shot, spots).shadow
+                    ground = picture({}, pivot(character.idle), shot, spots).shadow
                     walk, shaded_walk = TURNING_CAST[name].walk[direction], SHADED_CAST[name].walk[direction]
                     for frame, shaded_frame in zip(walk, shaded_walk):
-                        self.assertEqual(shadow_of(frame, shaded_frame), expected)
+                        self.assertEqual(shadow_of(frame, shaded_frame), ground - opaque(frame))
+
+    def test_shade_of_a_front_walk_rises_with_the_animal(self):
+        for name in NEW_STYLE:
+            for direction in range(DIRECTIONS):
+                if direction in FROM_THE_SIDE:
+                    continue
+                with self.subTest(name=name, direction=direction):
+                    walk, shaded_walk = TURNING_CAST[name].walk[direction], SHADED_CAST[name].walk[direction]
+                    bodies = [body_of(frame, shaded) for frame, shaded in zip(walk, shaded_walk)]
+                    self.assertEqual(bodies, [raised(bodies[0], lift) for lift in front_lifts(name)])
 
     # Equivalence Class: the frames with shadows next to the frames with depth — at most 15 pairs of a color with depth and a color with shadows, which the shader generator of the dotfiles holds as one color each
     def test_frames_with_shadows_fit_the_generator(self):
@@ -396,18 +428,17 @@ class MirrorTest(unittest.TestCase):
         checked = 0
         for name, character in CAST.items():
             thickest = THIN.get(name)
-            # A view: the frames of its drawing, the frames that its shadow goes around, its frame, and where it is
             views = []
             if name in NEW_STYLE:
                 for direction in range(DIRECTIONS):
                     if direction in FROM_THE_SIDE:
-                        views += [(character.walk, character.walk, frame, False, direction, ("walk", direction, number)) for number, frame in enumerate(character.walk)]
+                        views += [(character.walk, character.walk, frame, False, direction, 0, ("walk", direction, number)) for number, frame in enumerate(character.walk)]
                     else:
-                        views.append((character.idle, character.idle[:1], character.idle[0], True, direction, ("walk", direction, 0)))
-                views += [(character.idle, character.idle, frame, True, 0, ("idle", number)) for number, frame in enumerate(character.idle)]
+                        views += [(character.idle, character.idle[:1], character.idle[0], True, direction, lift, ("walk", direction, number)) for number, lift in enumerate(front_lifts(name))]
+                views += [(character.idle, character.idle, frame, True, 0, 0, ("idle", number)) for number, frame in enumerate(character.idle)]
             else:
-                views += [(character.walk, character.walk, frame, False, None, ("walk", 0, number)) for number, frame in enumerate(character.walk)]
-                views += [(character.idle, character.idle, frame, False, None, ("idle", number)) for number, frame in enumerate(character.idle)]
+                views += [(character.walk, character.walk, frame, False, None, 0, ("walk", 0, number)) for number, frame in enumerate(character.walk)]
+                views += [(character.idle, character.idle, frame, False, None, 0, ("idle", number)) for number, frame in enumerate(character.idle)]
             # The mirrored solids of a drawing, and the spots of the shadow around some of its frames
             mirrors = {}
             for frames, faces_viewer in ((character.walk, False), (character.idle, name in NEW_STYLE)):
@@ -417,10 +448,10 @@ class MirrorTest(unittest.TestCase):
                 for frames, under in {view[:2] for view in views}
             }
             done = set()
-            for frames, under, frame, faces_viewer, direction, place in views:
-                if (under, frame, faces_viewer, direction) in done:
+            for frames, under, frame, faces_viewer, direction, lift, place in views:
+                if (under, frame, faces_viewer, direction, lift) in done:
                     continue
-                done.add((under, frame, faces_viewer, direction))
+                done.add((under, frame, faces_viewer, direction, lift))
                 with self.subTest(name=name, place=place):
                     turning, shaded = TURNING_CAST[name], SHADED_CAST[name]
                     if place[0] == "walk":
@@ -433,6 +464,7 @@ class MirrorTest(unittest.TestCase):
                         CANVAS - pivot(frames),
                         Shot((-sine, cosine), PITCH, SIDE, AXIS, GROUND),
                         spots[frames, under],
+                        lift,
                     )
                     shade = {(x, y) for x, y in opaque(flat) if lit[y][x] != flat[y][x]}
 

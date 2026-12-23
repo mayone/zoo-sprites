@@ -5,7 +5,8 @@ from functools import cache
 
 from camera import Picture, Shot, Spot, picture
 from canvas import Frame, frozen
-from characters import CAST, NEW_STYLE
+from characters import CAST, HOPPERS, NEW_STYLE
+from looks import lowest_row
 from palette import SHADOW, in_shade
 from solid import Solid, ground_shadow, solid_of
 from sprite import Character
@@ -42,6 +43,8 @@ QUARTER_TURN = (
 FROM_THE_SIDE = (3, 4, 5)
 # The most half depth of an animal, in pixels. The wings of a butterfly are thin
 THIN = {"butterfly": 0.5}
+STEP_LIFTS = (0, 1, 0, 1)
+ARCH_LIFTS = {"seal": (0, 1, 0, 0)}
 
 
 @dataclass(frozen=True)
@@ -114,9 +117,17 @@ def _shadow(frames: tuple[Frame, ...], faces_viewer: bool, thickest: float | Non
 
 @cache
 def _view(
-    frame: Frame, faces_viewer: bool, thickest: float | None, at: int, shot: Shot, shadow: frozenset[Spot]
+    frame: Frame, faces_viewer: bool, thickest: float | None, at: int, shot: Shot, shadow: frozenset[Spot], lift: int
 ) -> Picture:
-    return picture(_solid(frame, faces_viewer, thickest), at, shot, shadow)
+    return picture(_solid(frame, faces_viewer, thickest), at, shot, shadow, lift)
+
+
+def front_lifts(name: str, character: Character) -> tuple[int, ...]:
+    if character.flies:
+        return (0,) * len(character.walk)
+    if name in HOPPERS:
+        return tuple(lowest_row(character.walk[0]) - lowest_row(frame) for frame in character.walk)
+    return ARCH_LIFTS.get(name, STEP_LIFTS)
 
 
 def pictures_of(name: str, character: Character) -> tuple[tuple[tuple[Picture, ...], ...], tuple[Picture, ...]]:
@@ -132,9 +143,9 @@ def pictures_of(name: str, character: Character) -> tuple[tuple[tuple[Picture, .
         return frozenset() if character.flies else _shadow(frames, faces_viewer, thickest)
 
     def view(
-        frame: Frame, faces_viewer: bool, at: int, turn: tuple[float, float], under: frozenset[Spot]
+        frame: Frame, faces_viewer: bool, at: int, turn: tuple[float, float], under: frozenset[Spot], lift: int = 0
     ) -> Picture:
-        return _view(frame, faces_viewer, thickest, at, Shot(turn, PITCH, SIDE, AXIS, GROUND), under)
+        return _view(frame, faces_viewer, thickest, at, Shot(turn, PITCH, SIDE, AXIS, GROUND), under, lift)
 
     try:
         if name not in NEW_STYLE:
@@ -144,8 +155,6 @@ def pictures_of(name: str, character: Character) -> tuple[tuple[tuple[Picture, .
                 tuple(view(frame, False, idle_pivot, AS_DRAWN, idle_shadow) for frame in character.idle),
             )
         side_shadow, idle_shadow = shadow(character.walk, False), shadow(character.idle, True)
-        # The side drawing has the walk. The front drawing stands, so its directions repeat one picture, with the
-        # shadow of that picture alone: another frame of the idle can reach further, as the open tail of the peacock
         front_shadow = shadow((character.idle[0],), True)
         return (
             tuple(
@@ -154,8 +163,10 @@ def pictures_of(name: str, character: Character) -> tuple[tuple[tuple[Picture, .
                     for frame in character.walk
                 )
                 if direction in FROM_THE_SIDE
-                else (view(character.idle[0], True, idle_pivot, turn_of(direction, True), front_shadow),)
-                * len(character.walk)
+                else tuple(
+                    view(character.idle[0], True, idle_pivot, turn_of(direction, True), front_shadow, lift)
+                    for lift in front_lifts(name, character)
+                )
                 for direction in range(DIRECTIONS)
             ),
             tuple(view(frame, True, idle_pivot, turn_of(0, True), idle_shadow) for frame in character.idle),

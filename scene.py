@@ -282,6 +282,28 @@ def frame_markup(shape: Shape, number: int) -> str:
     return f'<g id="{shape.name}-f{number}">{paths}</g>'
 
 
+def at_the_top(frame: Stored, side: int) -> tuple[Stored, int]:
+    colors, shade = frame
+    top = next((place for place, color in enumerate(colors) if color), 0) // side
+    return (colors[top * side:] + (0,) * (top * side), frozenset((x, y - top) for x, y in shade)), top
+
+
+def frames_markup(shape: Shape, numbers: Iterable[int]) -> str:
+    markup = ""
+    first: dict[Stored, tuple[int, int]] = {}
+    for number in sorted(numbers):
+        picture, top = at_the_top(shape.frames[number], shape.side)
+        same, same_top = first.setdefault(picture, (number, top))
+        if shape.solid and same != number:
+            markup += (
+                f'<g id="{shape.name}-f{number}" transform="translate(0 {top - same_top})">'
+                f'<use href="#{shape.name}-f{same}"/></g>'
+            )
+        else:
+            markup += frame_markup(shape, number)
+    return markup
+
+
 def shadow_markup(shadow: frozenset[Point]) -> str:
     return f'<path class="shadow" d="{outline(shadow)}"/>' if shadow else ""
 
@@ -344,22 +366,15 @@ def frame_keyframes(name: str, order: Sequence[int], wanted: int) -> str:
     return f"@keyframes {name}{{{''.join(stops)}}}"
 
 
-def frame_uses(
-    shape: Shape,
-    kind: str,
-    order: Sequence[int],
-    styles: dict[str, str],
-    used: set[tuple[str, int]],
-    by_place: bool = False,
-) -> str:
+def frame_uses(shape: Shape, order: Sequence[int], styles: dict[str, str], used: set[tuple[str, int]]) -> str:
     uses = []
     used.update((shape.name, wanted) for wanted in order)
     for wanted in dict.fromkeys(order):
         rest = "" if wanted == order[0] else ' visibility="hidden"'
         places = "".join(str(place) for place, frame in enumerate(order) if frame == wanted)
-        name = f"{shape.name}-{kind}{places if by_place else wanted}"
+        name = f"f{len(order)}-{places}"
         if len(set(order)) > 1:
-            seconds = number(len(order) / FRAMES_PER_SECOND)
+            seconds = f"{len(order) / FRAMES_PER_SECOND:g}"
             styles[name] = (
                 frame_keyframes(f"k-{name}", order, wanted)
                 + f".{name}{{animation:k-{name} {seconds}s step-end infinite}}"
@@ -430,18 +445,18 @@ def sprite_markup(
     if shape.turns:
         walking_frames = "".join(
             f'<g class="s{position}-d{direction}" opacity="0">{shadow_markup(shape.walk_shadows[direction])}'
-            f'{frame_uses(shape, "t", shape.turns[direction], styles, used, by_place=True)}</g>'
+            f"{frame_uses(shape, shape.turns[direction], styles, used)}</g>"
             for direction in sorted(toward)
         )
     else:
         walking_frames = (
             f'<g class="s{position}-walk" opacity="0">{shadow_markup(shape.walk_shadows[0])}'
-            f'{frame_uses(shape, "w", shape.walk, styles, used)}</g>'
+            f"{frame_uses(shape, shape.walk, styles, used)}</g>"
         )
     body = (
         f'<g class="s{position}-turn"><g transform="scale({number(settings.scale)})">'
         f"{walking_frames}"
-        f'<g class="s{position}-rest">{shadow_markup(shape.idle_shadow)}{frame_uses(shape, "i", shape.idle, styles, used)}</g>'
+        f'<g class="s{position}-rest">{shadow_markup(shape.idle_shadow)}{frame_uses(shape, shape.idle, styles, used)}</g>'
         "</g></g>"
     )
     if flies:
@@ -546,10 +561,7 @@ def render_scene(
         + "".join(styles.values())
     )
     frames = "".join(
-        frame_markup(shape, index)
-        for shape in by_pixels.values()
-        for index in range(len(shape.frames))
-        if (shape.name, index) in used
+        frames_markup(shape, (index for name, index in used if name == shape.name)) for shape in by_pixels.values()
     )
     faded = "".join(f'<g opacity="{settings.opacity}">{sprite}</g>' for sprite in sprites)
     return (
