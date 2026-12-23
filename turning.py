@@ -5,7 +5,8 @@ from functools import cache
 
 from camera import Picture, Shot, Spot, picture
 from canvas import Frame, frozen
-from characters import CAST, NEW_STYLE
+from characters import CAST, HOPPERS, NEW_STYLE
+from looks import lowest_row
 from palette import SHADOW, in_shade
 from solid import Solid, ground_shadow, solid_of
 from sprite import Character
@@ -42,6 +43,8 @@ QUARTER_TURN = (
 FROM_THE_SIDE = (3, 4, 5)
 # The most half depth of an animal, in pixels. The wings of a butterfly are thin
 THIN = {"butterfly": 0.5}
+STEP_LIFTS = (0, 1, 0, 1)
+ARCH_LIFTS = {"seal": (0, 1, 0, 0)}
 
 
 @dataclass(frozen=True)
@@ -119,6 +122,14 @@ def _view(
     return picture(_solid(frame, faces_viewer, thickest), at, shot, shadow, lift)
 
 
+def front_lifts(name: str, character: Character) -> tuple[int, ...]:
+    if character.flies:
+        return (0,) * len(character.walk)
+    if name in HOPPERS:
+        return tuple(lowest_row(character.walk[0]) - lowest_row(frame) for frame in character.walk)
+    return ARCH_LIFTS.get(name, STEP_LIFTS)
+
+
 def pictures_of(name: str, character: Character) -> tuple[tuple[tuple[Picture, ...], ...], tuple[Picture, ...]]:
     """The pictures of an animal with depth, from the frames of the flat animal and no other drawing: its walks, and its idle.
 
@@ -153,8 +164,8 @@ def pictures_of(name: str, character: Character) -> tuple[tuple[tuple[Picture, .
                 )
                 if direction in FROM_THE_SIDE
                 else tuple(
-                    view(character.idle[0], True, idle_pivot, turn_of(direction, True), front_shadow, number % 2)
-                    for number in range(len(character.walk))
+                    view(character.idle[0], True, idle_pivot, turn_of(direction, True), front_shadow, lift)
+                    for lift in front_lifts(name, character)
                 )
                 for direction in range(DIRECTIONS)
             ),

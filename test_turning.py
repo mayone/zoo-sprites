@@ -1,5 +1,6 @@
 import ast
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
@@ -62,8 +63,12 @@ def mirrored(frame):
     return tuple(tuple(reversed(row)) for row in frame)
 
 
-def higher(frame):
-    return frame[1:] + ((None,) * len(frame[0]),)
+def raised(frame, lift):
+    return frame[lift:] + ((None,) * len(frame[0]),) * lift
+
+
+def front_lifts(name):
+    return {"seal": (0, 1, 0, 0), "kangaroo": (0, 0, 3, 0), "owl": (0, 0), "santa": (0, 0)}.get(name, (0, 1, 0, 1))
 
 
 def body_of(frame, shaded):
@@ -171,7 +176,7 @@ class TurningCastTest(unittest.TestCase):
                 for frame in every_frame(turning):
                     self.assertEqual([len(row) for row in frame], [40] * 40)
 
-    def test_side_drawing_walks_and_front_drawing_bobs_one_pixel_in_every_second_frame(self):
+    def test_side_drawing_walks_and_front_drawing_rises_with_the_steps_of_the_animal(self):
         for name in NEW_STYLE:
             character, thickest = CAST[name], THIN.get(name)
             for direction, walk in enumerate(TURNING_CAST[name].walk):
@@ -185,8 +190,16 @@ class TurningCastTest(unittest.TestCase):
                     else:
                         shot = Shot(turn_of(direction, True), PITCH, SIDE, AXIS, GROUND)
                         front = picture(solid_of(character.idle[0], True, thickest), pivot(character.idle), shot).frame
-                        expected = (front, higher(front)) * (len(character.walk) // 2)
+                        expected = tuple(raised(front, lift) for lift in front_lifts(name))
                     self.assertEqual(walk, expected)
+
+    def test_front_drawing_of_a_hop_rises_as_high_as_the_side_drawing_is_above_the_ground(self):
+        crouch, launch, flight, land = CAST["kangaroo"].walk
+        jumper = replace(CAST["kangaroo"], walk=(crouch, launch, raised(flight, 1), land))
+
+        walk = turning_of("kangaroo", jumper).walk[0]
+
+        self.assertEqual(walk, tuple(raised(walk[0], lift) for lift in (0, 0, 4, 0)))
 
     # Equivalence Class: a new animal that walks toward the viewer — the picture of its first idle frame
     def test_walk_toward_the_viewer_is_the_first_idle_frame(self):
@@ -380,7 +393,7 @@ class ShadedCastTest(unittest.TestCase):
                     for frame, shaded_frame in zip(walk, shaded_walk):
                         self.assertEqual(shadow_of(frame, shaded_frame), ground - opaque(frame))
 
-    def test_shade_of_a_front_walk_bobs_with_the_animal(self):
+    def test_shade_of_a_front_walk_rises_with_the_animal(self):
         for name in NEW_STYLE:
             for direction in range(DIRECTIONS):
                 if direction in FROM_THE_SIDE:
@@ -388,7 +401,7 @@ class ShadedCastTest(unittest.TestCase):
                 with self.subTest(name=name, direction=direction):
                     walk, shaded_walk = TURNING_CAST[name].walk[direction], SHADED_CAST[name].walk[direction]
                     bodies = [body_of(frame, shaded) for frame, shaded in zip(walk, shaded_walk)]
-                    self.assertEqual(bodies, [bodies[0], higher(bodies[0])] * (len(bodies) // 2))
+                    self.assertEqual(bodies, [raised(bodies[0], lift) for lift in front_lifts(name)])
 
     # Equivalence Class: the frames with shadows next to the frames with depth — at most 15 pairs of a color with depth and a color with shadows, which the shader generator of the dotfiles holds as one color each
     def test_frames_with_shadows_fit_the_generator(self):
@@ -421,7 +434,7 @@ class MirrorTest(unittest.TestCase):
                     if direction in FROM_THE_SIDE:
                         views += [(character.walk, character.walk, frame, False, direction, 0, ("walk", direction, number)) for number, frame in enumerate(character.walk)]
                     else:
-                        views += [(character.idle, character.idle[:1], character.idle[0], True, direction, number % 2, ("walk", direction, number)) for number in range(len(character.walk))]
+                        views += [(character.idle, character.idle[:1], character.idle[0], True, direction, lift, ("walk", direction, number)) for number, lift in enumerate(front_lifts(name))]
                 views += [(character.idle, character.idle, frame, True, 0, 0, ("idle", number)) for number, frame in enumerate(character.idle)]
             else:
                 views += [(character.walk, character.walk, frame, False, None, 0, ("walk", 0, number)) for number, frame in enumerate(character.walk)]
